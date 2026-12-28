@@ -102,6 +102,11 @@ function Repair-OfficialConfig {
     $curTable = ''   # 当前 TOML 表上下文（顶层为空串；[table] 为表名）
     foreach ($ln in $lines) {
         # 表头切换：TOML 键只在同一表内才可能重复，跨表同名是合法语法
+        if ($ln -match '^\s*\[\[\s*([^\]]+)\s*\]\]\s*$') {
+            $curTable = $Matches[1].Trim()
+            $out.Add($ln)
+            continue
+        }
         if ($ln -match '^\s*\[\s*([^\]]+)\s*\]\s*$') {
             $curTable = $Matches[1].Trim()
             $out.Add($ln)

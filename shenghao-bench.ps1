@@ -199,15 +199,36 @@ function Get-ReplyText {
 # ============================================================
 # 5. codex 进程执行
 # ============================================================
+# npm 全局安装的 codex CLI 是 .cmd/.ps1 包装脚本，UseShellExecute=$false 直接启动会抛 Win32Exception，
+# 先解析成真实可执行文件（cmd.exe / powershell.exe）再启动
+function Resolve-ExeLaunch {
+    param([string]$Src)
+    if (-not $Src) { return @{ FileName = $Src; PrefixArgs = '' } }
+    $ext = [System.IO.Path]::GetExtension($Src).ToLowerInvariant()
+    if ($ext -eq '.cmd' -or $ext -eq '.bat') {
+        return @{ FileName = 'cmd.exe'; PrefixArgs = '/d /c ""' + $Src + '"'; SuffixArgs = '"'; NeedsOuterQuote = $true }
+    }
+    if ($ext -eq '.ps1') {
+        return @{ FileName = 'powershell.exe'; PrefixArgs = '-NoProfile -ExecutionPolicy Bypass -File "' + $Src + '"'; SuffixArgs = ''; NeedsOuterQuote = $false }
+    }
+    return @{ FileName = $Src; PrefixArgs = ''; SuffixArgs = ''; NeedsOuterQuote = $false }
+}
+
 function Invoke-CodexProbe {
     param([string]$ProbeText, [int]$TimeoutSec)
     $result = [ordered]@{ Output = ''; Error = ''; ExitCode = $null; TimedOut = $false }
 
+    $launch = Resolve-ExeLaunch -Src $codexCmd.Source
     $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = 'codex'
+    $psi.FileName = $launch.FileName
     $escapedPrompt = $ProbeText -replace '"', '\"'
     # 参考调用：codex exec --json -c model_reasoning_effort=low "<探针文本>"
-    $psi.Arguments = 'exec --json -c model_reasoning_effort=low "' + $escapedPrompt + '"'
+    $argBase = 'exec --json -c model_reasoning_effort=low "' + $escapedPrompt + '"'
+    if ($launch.NeedsOuterQuote) {
+        $psi.Arguments = ($launch.PrefixArgs + ' ' + $argBase + ' ' + $launch.SuffixArgs).Trim()
+    } else {
+        $psi.Arguments = ($launch.PrefixArgs + ' ' + $argBase).Trim()
+    }
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true

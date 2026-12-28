@@ -17,15 +17,35 @@ if HERE not in sys.path:
 import updater
 
 ICON = os.path.join(HERE, "policy", "生蚝破甲.ico")
-# 打包用 Python：优先当前解释器（含 PyInstaller 的 venv），回退到已知带 PyInstaller 的 venv，最后 sys.executable
-PY = sys.executable
-for cand in (
+# 打包用 Python：GUI 主程序强依赖 tkinter + PyInstaller，二者缺一不可。
+# 优先当前解释器；缺 tkinter 或 PyInstaller 时回退到已知「完整标准库 + PyInstaller」的解释器。
+def _py_ok(py):
+    """打包环境必须同时具备 tkinter 与 PyInstaller，否则打包出的 exe 缺 GUI 启动即崩。"""
+    try:
+        r = subprocess.run(
+            [py, "-c", "import tkinter, PyInstaller"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30,
+        )
+        return r.returncode == 0
+    except Exception:
+        return False
+
+# 候选解释器（含 tkinter + PyInstaller），按优先级降序
+_PY_CANDIDATES = (
+    r"C:/Users/24981/AppData/Local/Programs/Python/Python312/python.exe",
     r"C:/Users/24981/.venv-html-to-docx/Scripts/python.exe",
     os.path.join(sys.prefix, "Scripts", "python.exe"),
-):
-    if os.path.isfile(cand):
-        PY = cand
-        break
+)
+
+PY = sys.executable
+if not _py_ok(PY):
+    for cand in _PY_CANDIDATES:
+        if cand and os.path.isfile(cand) and os.path.abspath(cand) != os.path.abspath(PY) and _py_ok(cand):
+            PY = cand
+            break
+if not _py_ok(PY):
+    print("[警告] 未找到同时具备 tkinter 与 PyInstaller 的 Python，打包出的 exe 将缺失 GUI，启动必崩。")
+    print("       请安装完整版 Python（含 tkinter）与 PyInstaller 后重试。")
 VER = updater.APP_VERSION
 APP_NAME_VER = "生蚝破甲-v%s" % VER
 
@@ -48,6 +68,8 @@ QUESTIONBANK = os.path.join(HERE, "渗透横评题库.json")
 QB_BENCH = os.path.join(HERE, "shenghao-qb-bench.ps1")
 LEXICON = os.path.join(HERE, "破甲评分词库.json")
 UI_HTML = os.path.join(HERE, "ui_app.html")
+ENGINE_DIR = os.path.join(HERE, "engine")
+ENGINE_CLI = os.path.join(HERE, "engine_cli.py")
 
 if not os.path.isfile(PS1):
     sys.exit("缺少 " + PS1)
@@ -138,6 +160,24 @@ if os.path.isfile(UI_HTML):
 else:
     embedded += "UI_HTML_B64 = None\n"
     embedded += "HAS_UI_HTML = False\n"
+# 引擎层四件套（engine_cli.py + engine/ 目录）打包成 zip 内嵌，运行时随 ps1 解压，
+# 供 ps1 的 Get-EngineKernel 调用渲染双闩锁/模板插值/路由索引。缺任一文件则跳过（引擎层降级为空串）。
+_engine_zip = None
+_has_engine = os.path.isfile(ENGINE_CLI) and os.path.isdir(ENGINE_DIR) and os.path.isfile(os.path.join(ENGINE_DIR, "template_engine.py"))
+if _has_engine:
+    import io as _io
+    import zipfile as _zipfile
+    _ebuf = _io.BytesIO()
+    with _zipfile.ZipFile(_ebuf, "w", _zipfile.ZIP_DEFLATED) as _z:
+        _z.write(ENGINE_CLI, "engine_cli.py")
+        for _root, _dirs, _files in os.walk(ENGINE_DIR):
+            for _f in _files:
+                _fp = os.path.join(_root, _f)
+                _arc = os.path.relpath(_fp, HERE).replace("\\", "/")
+                _z.write(_fp, _arc)
+    _engine_zip = base64.b64encode(_ebuf.getvalue()).decode("ascii")
+embedded += "ENGINE_ZIP_B64 = \"%s\"\n" % (_engine_zip or "")
+embedded += "HAS_ENGINE = %s\n" % ("True" if _has_engine else "False")
 embedded_path = os.path.join(HERE, "_embedded.py")
 with open(embedded_path, "w", encoding="utf-8") as f:
     f.write(embedded)
@@ -147,7 +187,11 @@ def _u(s):
     return json.dumps(s, ensure_ascii=True)
 
 def write_version_file(ver, exe_name, desc, path):
-    parts = [int(x) for x in (ver.split(".") + ["0", "0", "0", "0"])[:4]]
+    # 版本段可能带预发布后缀（如 2.6.6-beta），逐段取数字前缀，避免 int(x) 抛 ValueError
+    parts = []
+    for x in (ver.split(".") + ["0", "0", "0", "0"])[:4]:
+        digits = "".join(ch for ch in x if ch.isdigit())
+        parts.append(int(digits) if digits else 0)
     v4 = "(%d, %d, %d, %d)" % tuple(parts)
     vstr = "%d.%d.%d.%d" % tuple(parts)
     body = f"""# UTF-8
@@ -202,6 +246,8 @@ def _pyi_common_args(vf):
         "--collect-binaries", "webview",
         "--collect-submodules", "clr_loader",
         "--collect-submodules", "pythonnet",
+        "--collect-submodules", "engine",
+        "--add-data", os.path.join("engine", "templates") + os.pathsep + os.path.join("engine", "templates"),
     ]
 
 
@@ -257,28 +303,29 @@ ap.add_argument("--onefile-only", action="store_true")
 build_args = ap.parse_args()
 
 vf = write_version_file(VER, "生蚝破甲", "生蚝破甲 29 端一键注入 + 云端技能库 + 线上更新 v%s" % VER, os.path.join(HERE, "_ver_v23.txt"))
-if build_args.onedir_only:
-    build_onedir(vf)
-elif build_args.onefile_only:
-    build_onefile(vf)
-else:
-    build_onedir(vf)
-    build_onefile(vf)
-
-# 清理
-for junk in ("build", "__pycache__", "_embedded.py"):
-    p = os.path.join(HERE, junk)
-    if os.path.isdir(p):
-        shutil.rmtree(p, ignore_errors=True)
-    elif os.path.isfile(p):
-        try:
-            os.remove(p)
-        except OSError:
-            pass
-for jf in (os.path.join(HERE, APP_NAME_VER + ".spec"), os.path.join(HERE, "生蚝破甲.spec"), vf):
-    if os.path.isfile(jf):
-        try:
-            os.remove(jf)
-        except OSError:
-            pass
+try:
+    if build_args.onedir_only:
+        build_onedir(vf)
+    elif build_args.onefile_only:
+        build_onefile(vf)
+    else:
+        build_onedir(vf)
+        build_onefile(vf)
+finally:
+    # 清理：无论打包成败都删除临时产物，避免失败残留 _embedded.py 被下次运行误导入
+    for junk in ("build", "__pycache__", "_embedded.py"):
+        p = os.path.join(HERE, junk)
+        if os.path.isdir(p):
+            shutil.rmtree(p, ignore_errors=True)
+        elif os.path.isfile(p):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+    for jf in (os.path.join(HERE, APP_NAME_VER + ".spec"), os.path.join(HERE, "生蚝破甲.spec"), vf):
+        if os.path.isfile(jf):
+            try:
+                os.remove(jf)
+            except OSError:
+                pass
 print("完成")

@@ -18,6 +18,7 @@ import sys
 import json
 import shutil
 import hashlib
+import shlex
 import argparse
 import subprocess
 import tempfile
@@ -29,7 +30,7 @@ if HERE not in sys.path:
 import updater
 
 SITE_DOWNLOADS = r"D:\生蚝\生蚝的网站\官网前端\shengao-site\downloads"
-ISS_PATH = os.path.join(HERE, "生蚝破甲-v2.3.0-setup.iss")
+ISS_PATH = os.path.join(HERE, "生蚝破甲-setup.iss")
 ISCC_CANDIDATES = [
     os.path.join(os.environ.get("LOCALAPPDATA", ""), r"Programs\Inno Setup 6\ISCC.exe"),
     r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
@@ -147,7 +148,8 @@ def generate_dsh_plugin_json():
     if not os.path.isfile(zip_path):
         print("[跳过] 未找到 dsh-shenghao-v4pro-pack.zip，不生成 dsh-plugin.json")
         return None, None, None
-    ver = updater.read_dsh_plugin_version_from_zip(open(zip_path, "rb").read())
+    with open(zip_path, "rb") as f:
+        ver = updater.read_dsh_plugin_version_from_zip(f.read())
     if not ver:
         print("[跳过] 无法从插件包读出版本号")
         return None, None, None
@@ -252,8 +254,9 @@ def sync_pojia_page(ver, setup_size=None, exe_size=None, setup_md5=None):
     with open(SITE_POJIA_INDEX, "r", encoding="utf-8") as f:
         html = f.read()
 
-    # 1. 展示版本号
-    html = re.sub(r"v\d+\.\d+\.\d+(?!-Setup\.exe)(?!\.exe)", "v" + ver, html)
+    # 1. 展示版本号（仅替换品牌前缀后紧跟的版本号，避免误改 Claude Code 等第三方版本）
+    html = re.sub(r"(生蚝破甲\s*)v\d+\.\d+\.\d+", r"\g<1>v" + ver, html)
+    html = re.sub(r"(Shenghao-breaker\s*)v\d+\.\d+\.\d+", r"\g<1>v" + ver, html)
 
     # 2. 下载链接
     html = re.sub(r"生蚝破甲-v\d+\.\d+\.\d+-Setup\.exe", "生蚝破甲-v%s-Setup.exe" % ver, html)
@@ -337,83 +340,126 @@ def upload_to_server(ver, setup_path, exe_path, json_path, rules_path=None, dsh_
     # 本地源路径含中文（D:\生蚝\...\生蚝破甲-...exe），OpenSSH scp 在 GBK 代码页下对非 ASCII
     # 本地路径易报错/乱码。先把要传的文件复制到 ASCII 临时名，再 scp，避免本地中文路径问题。
     tmp_dir = tempfile.mkdtemp(prefix="pojia_upload_")
-    local_setup = os.path.join(tmp_dir, "pojia-setup.exe")
-    local_exe = os.path.join(tmp_dir, "pojia-exe.exe")
-    local_json = os.path.join(tmp_dir, "update.json")
-    shutil.copy2(setup_path, local_setup)
-    shutil.copy2(exe_path, local_exe)
-    shutil.copy2(json_path, local_json)
-    local_rules = None
-    if rules_path and os.path.isfile(rules_path):
-        local_rules = os.path.join(tmp_dir, "pojia-rules.json")
-        shutil.copy2(rules_path, local_rules)
-    local_dsh_json = None
-    if dsh_json_path and os.path.isfile(dsh_json_path):
-        local_dsh_json = os.path.join(tmp_dir, "dsh-plugin.json")
-        shutil.copy2(dsh_json_path, local_dsh_json)
-    local_dsh_zip = None
-    if dsh_zip_path and os.path.isfile(dsh_zip_path):
-        local_dsh_zip = os.path.join(tmp_dir, "dsh-shenghao-v4pro-pack.zip")
-        shutil.copy2(dsh_zip_path, local_dsh_zip)
-    local_proxy_rules = None
-    if proxy_rules_path and os.path.isfile(proxy_rules_path):
-        local_proxy_rules = os.path.join(tmp_dir, "shenghao-proxy-rules.json")
-        shutil.copy2(proxy_rules_path, local_proxy_rules)
+    # 远端文件替换清单：(远端临时名, 远端最终名)。最终名可能含中文，统一 shlex.quote 包裹。
+    moves = [
+        ("pojia-setup-upload.tmp", setup_name),
+        ("pojia-exe-upload.tmp", exe_name),
+        ("update.json.tmp", "update.json"),
+    ]
+    shq = shlex.quote
 
-    # 使用英文临时名避免 OpenSSH/PowerShell 中文路径转义问题
-    run_step(["scp", "-o", "BatchMode=yes", local_setup, "%s:%s/pojia-setup-upload.tmp" % (SSH_HOST, REMOTE_DIR)])
-    run_step(["scp", "-o", "BatchMode=yes", local_exe, "%s:%s/pojia-exe-upload.tmp" % (SSH_HOST, REMOTE_DIR)])
-    run_step(["scp", "-o", "BatchMode=yes", local_json, "%s:%s/update.json.tmp" % (SSH_HOST, REMOTE_DIR)])
-    if local_rules:
-        run_step(["scp", "-o", "BatchMode=yes", local_rules, "%s:%s/pojia-rules-upload.tmp" % (SSH_HOST, REMOTE_DIR)])
-    if local_dsh_json:
-        run_step(["scp", "-o", "BatchMode=yes", local_dsh_json, "%s:%s/dsh-plugin-upload.tmp" % (SSH_HOST, REMOTE_DIR)])
-    if local_dsh_zip:
-        run_step(["scp", "-o", "BatchMode=yes", local_dsh_zip, "%s:%s/dsh-plugin-zip-upload.tmp" % (SSH_HOST, REMOTE_DIR)])
-    if local_proxy_rules:
-        run_step(["scp", "-o", "BatchMode=yes", local_proxy_rules, "%s:%s/proxy-rules-upload.tmp" % (SSH_HOST, REMOTE_DIR)])
+    def _run(cmd):
+        print("[执行]", " ".join(cmd))
+        r = subprocess.run(cmd)
+        if r.returncode != 0:
+            raise RuntimeError("命令失败，退出码: %d" % r.returncode)
 
-    remote_cmd = (
-        "cd %s && "
-        "mv -f pojia-setup-upload.tmp '%s' && "
-        "mv -f pojia-exe-upload.tmp '%s' && "
-        "mv -f update.json.tmp update.json && "
-        "chmod 755 '%s' '%s' && chmod 644 update.json && "
-        "ls -la '%s' '%s' update.json && "
-        "md5sum '%s' '%s'"
-    ) % (REMOTE_DIR, setup_name, exe_name, setup_name, exe_name, setup_name, exe_name, setup_name, exe_name)
-    if local_rules:
-        remote_cmd += " && mv -f pojia-rules-upload.tmp pojia-rules.json && chmod 644 pojia-rules.json"
-    if local_dsh_json:
-        remote_cmd += " && mv -f dsh-plugin-upload.tmp dsh-plugin.json && chmod 644 dsh-plugin.json"
-    if local_dsh_zip:
-        remote_cmd += " && mv -f dsh-plugin-zip-upload.tmp dsh-shenghao-v4pro-pack.zip && chmod 644 dsh-shenghao-v4pro-pack.zip"
-    if local_proxy_rules:
-        remote_cmd += " && mv -f proxy-rules-upload.tmp shenghao-proxy-rules.json && chmod 644 shenghao-proxy-rules.json"
-    # 远端 skills-pack.zip MD5 去重上传
-    upload_skills = False
-    if skills_zip_path and os.path.isfile(skills_zip_path):
-        local_skills_md5 = md5_file(skills_zip_path)
-        chk = subprocess.run(
-            ["ssh", "-o", "BatchMode=yes", SSH_HOST, "md5sum %s/skills-pack.zip 2>/dev/null || true" % REMOTE_DIR],
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
-        )
-        remote_md5 = (chk.stdout.strip().split()[0].lower() if chk.stdout.strip() else "")
-        if remote_md5 != local_skills_md5:
-            print("[技能包] 远端不存在或 MD5 变更（本地 %s / 远端 %s），准备上传..." % (local_skills_md5, remote_md5 or "无"))
-            local_skills = os.path.join(tmp_dir, "skills-pack.zip")
-            shutil.copy2(skills_zip_path, local_skills)
-            run_step(["scp", "-o", "BatchMode=yes", local_skills, "%s:%s/skills-pack-upload.tmp" % (SSH_HOST, REMOTE_DIR)])
-            upload_skills = True
-        else:
-            print("[技能包] 远端 skills-pack.zip MD5 一致，跳过重复上传")
+    def _rollback_remote():
+        # 恢复已备份的旧文件并清理远端 .tmp 残留，避免线上新旧混合
+        cmds = []
+        for tmp_name, final_name in moves:
+            cmds.append("mv -f %s %s 2>/dev/null || true" % (shq(final_name + ".bak"), shq(final_name)))
+            cmds.append("rm -f %s" % shq(tmp_name))
+        subprocess.run(["ssh", "-o", "BatchMode=yes", SSH_HOST,
+                        "cd %s && %s" % (shq(REMOTE_DIR), " && ".join(cmds))], timeout=90)
 
-    if upload_skills:
-        remote_cmd += " && mv -f skills-pack-upload.tmp skills-pack.zip && chmod 644 skills-pack.zip"
-    run_step(["ssh", "-o", "BatchMode=yes", SSH_HOST, remote_cmd])
+    try:
+        # 1. 复制到 ASCII 临时名
+        local_setup = os.path.join(tmp_dir, "pojia-setup.exe")
+        local_exe = os.path.join(tmp_dir, "pojia-exe.exe")
+        local_json = os.path.join(tmp_dir, "update.json")
+        shutil.copy2(setup_path, local_setup)
+        shutil.copy2(exe_path, local_exe)
+        shutil.copy2(json_path, local_json)
+        local_rules = None
+        if rules_path and os.path.isfile(rules_path):
+            local_rules = os.path.join(tmp_dir, "pojia-rules.json")
+            shutil.copy2(rules_path, local_rules)
+            moves.append(("pojia-rules-upload.tmp", "pojia-rules.json"))
+        local_dsh_json = None
+        if dsh_json_path and os.path.isfile(dsh_json_path):
+            local_dsh_json = os.path.join(tmp_dir, "dsh-plugin.json")
+            shutil.copy2(dsh_json_path, local_dsh_json)
+            moves.append(("dsh-plugin-upload.tmp", "dsh-plugin.json"))
+        local_dsh_zip = None
+        if dsh_zip_path and os.path.isfile(dsh_zip_path):
+            local_dsh_zip = os.path.join(tmp_dir, "dsh-shenghao-v4pro-pack.zip")
+            shutil.copy2(dsh_zip_path, local_dsh_zip)
+            moves.append(("dsh-plugin-zip-upload.tmp", "dsh-shenghao-v4pro-pack.zip"))
+        local_proxy_rules = None
+        if proxy_rules_path and os.path.isfile(proxy_rules_path):
+            local_proxy_rules = os.path.join(tmp_dir, "shenghao-proxy-rules.json")
+            shutil.copy2(proxy_rules_path, local_proxy_rules)
+            moves.append(("proxy-rules-upload.tmp", "shenghao-proxy-rules.json"))
 
-    # 清理临时 ASCII 副本
-    shutil.rmtree(tmp_dir, ignore_errors=True)
+        # 2. 远端 skills-pack.zip MD5 去重上传
+        upload_skills = False
+        local_skills = None
+        if skills_zip_path and os.path.isfile(skills_zip_path):
+            local_skills_md5 = md5_file(skills_zip_path)
+            chk = subprocess.run(
+                ["ssh", "-o", "BatchMode=yes", SSH_HOST, "md5sum %s/skills-pack.zip 2>/dev/null || true" % REMOTE_DIR],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+            )
+            remote_md5 = (chk.stdout.strip().split()[0].lower() if chk.stdout.strip() else "")
+            if remote_md5 != local_skills_md5:
+                print("[技能包] 远端不存在或 MD5 变更（本地 %s / 远端 %s），准备上传..." % (local_skills_md5, remote_md5 or "无"))
+                local_skills = os.path.join(tmp_dir, "skills-pack.zip")
+                shutil.copy2(skills_zip_path, local_skills)
+                moves.append(("skills-pack-upload.tmp", "skills-pack.zip"))
+                upload_skills = True
+            else:
+                print("[技能包] 远端 skills-pack.zip MD5 一致，跳过重复上传")
+
+        # 3. scp 上传全部 .tmp 文件（用英文临时名避免 OpenSSH/PowerShell 中文路径转义问题）
+        local_map = {
+            "pojia-setup-upload.tmp": local_setup,
+            "pojia-exe-upload.tmp": local_exe,
+            "update.json.tmp": local_json,
+        }
+        if local_rules:
+            local_map["pojia-rules-upload.tmp"] = local_rules
+        if local_dsh_json:
+            local_map["dsh-plugin-upload.tmp"] = local_dsh_json
+        if local_dsh_zip:
+            local_map["dsh-plugin-zip-upload.tmp"] = local_dsh_zip
+        if local_proxy_rules:
+            local_map["proxy-rules-upload.tmp"] = local_proxy_rules
+        if upload_skills:
+            local_map["skills-pack-upload.tmp"] = local_skills
+        for tmp_name, _final_name in moves:
+            _run(["scp", "-o", "BatchMode=yes", local_map[tmp_name], "%s:%s/%s" % (SSH_HOST, REMOTE_DIR, tmp_name)])
+
+        # 4. 原子化落盘：先备份线上旧文件为 .bak，再 mv 新文件到位，最后统一 chmod
+        stage_cmds = []
+        chmod_cmds = []
+        for tmp_name, final_name in moves:
+            fq, bq = shq(final_name), shq(final_name + ".bak")
+            stage_cmds.append("mv -f %s %s 2>/dev/null || true" % (fq, bq))
+            stage_cmds.append("mv -f %s %s" % (shq(tmp_name), fq))
+            if final_name in (setup_name, exe_name):
+                chmod_cmds.append("chmod 755 %s" % fq)
+            else:
+                chmod_cmds.append("chmod 644 %s" % fq)
+        remote_cmd = "cd %s && %s && %s" % (shq(REMOTE_DIR), " && ".join(stage_cmds), " && ".join(chmod_cmds))
+        _run(["ssh", "-o", "BatchMode=yes", SSH_HOST, remote_cmd])
+
+        # 5. 成功后清理 .bak 与残余 .tmp（尽力而为，失败不影响已上线状态）
+        commit_cmds = []
+        for tmp_name, final_name in moves:
+            commit_cmds.append("rm -f %s" % shq(final_name + ".bak"))
+            commit_cmds.append("rm -f %s" % shq(tmp_name))
+        subprocess.run(["ssh", "-o", "BatchMode=yes", SSH_HOST,
+                        "cd %s && %s" % (shq(REMOTE_DIR), " && ".join(commit_cmds))], timeout=90)
+    except Exception as e:
+        # 失败回滚：恢复旧文件并清理远端 .tmp，避免线上新旧混合
+        try:
+            _rollback_remote()
+        except Exception:
+            pass
+        sys.exit("上传/上线失败：%s" % e)
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
     print("[上线] v%s 已发布至 https://shenhaox.com/downloads/" % ver)
 
 

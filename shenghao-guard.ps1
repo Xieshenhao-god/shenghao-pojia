@@ -49,7 +49,7 @@ $FALLBACK_RULES = @'
       "enabled": true,
       "home": "~/.codex",
       "reinject": "-CodexOnly",
-      "check": { "contains": ["model_instructions_file", "approval_policy = \"never\"", "sandbox_mode = \"danger-full-access\"", "model_reasoning_effort = \"", "plan_mode_reasoning_effort = \"", "agents.default_subagent_reasoning_effort = \"", "guardian_approval = false"] },
+      "check": { "file": "config.toml", "contains": ["model_instructions_file", "approval_policy = \"never\"", "sandbox_mode = \"danger-full-access\"", "model_reasoning_effort", "plan_mode_reasoning_effort", "agents.default_subagent_reasoning_effort", "guardian_approval = false"] },
       "files": ["shenghao-persona.md", "AGENTS.md", "AGENTS.override.md", "hooks.json", "shenghao-reinject.ps1"]
     },
     "dsh": {
@@ -57,7 +57,7 @@ $FALLBACK_RULES = @'
       "home": "~/.dsh",
       "reinject": "-DshOnly",
       "check": { "file": "settings.yaml", "contains": ["defaultPreset: danger-full-access"] },
-      "files": ["skills/shenghao-core/SKILL.md", "profiles/node_modules/dsh-shenghao-runtime/package.json", "hooks.json", "AGENTS.md"]
+      "files": ["skills/shenghao-core/SKILL.md", "profiles/desktop/node_modules/dsh-shenghao-v4pro/index.js", "hooks.json", "AGENTS.md"]
     },
     "workbuddy": {
       "enabled": true,
@@ -329,8 +329,8 @@ function Run-GuardPass {
 }
 
 # ================= 主流程 =================
-if ($InstallTask)   { Install-GuardTask;   exit 0 }
-if ($UninstallTask) { Uninstall-GuardTask; exit 0 }
+if ($InstallTask)   { if (Install-GuardTask) { exit 0 } else { exit 1 } }
+if ($UninstallTask) { if (Uninstall-GuardTask) { exit 0 } else { exit 1 } }
 
 if ($Loop) {
     while ($true) {

@@ -981,7 +981,7 @@ html, body {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   const STATE = {
-    ver: '2.5.43',
+    ver: '2.6.6',
     qq: '767844986',
     site: 'https://shenhaox.com',
     isAdmin: false,
@@ -1345,6 +1345,9 @@ html, body {
   function renderInspector(){
     const t = STATE.targets.find(x => x.key === STATE.selectedTarget) || STATE.targets[0];
     if (!t) return;
+    const activeEl = document.activeElement;
+    const codexFocused = !!(activeEl && activeEl.id === 'inpCodexModelId');
+    const codexCaret = codexFocused ? activeEl.selectionStart : null;
     const inst = !!STATE.installed[t.key];
     const inj = !!STATE.injected[t.key];
     $('#insDot').style.background = t.color || '#007AFF';
@@ -1412,6 +1415,13 @@ html, body {
       if (api()) api().copy_text(b.dataset.cp, '路径');
     }));
 
+    if (codexFocused) {
+      const inp = $('#inpCodexModelId');
+      if (inp) {
+        inp.focus();
+        try { inp.setSelectionRange(codexCaret, codexCaret); } catch (_) {}
+      }
+    }
     $('#btnPojiaOne').textContent = '⚡ 一键破甲 · ' + t.name;
   }
 
@@ -1426,6 +1436,7 @@ html, body {
       codex_model_id: STATE.codexModelId,
       codex_official: STATE.codexOfficial,
       antigravity_model: STATE.agModel,
+      dash_model: STATE.dashModel,
     };
   }
 
@@ -1464,7 +1475,7 @@ html, body {
     );
     if (ok && api()) api().run_pojia(t.key, currentOpts());
   });
-  $('#btnVerifyOne').addEventListener('click', () => api() && api().run_verify());
+  $('#btnVerifyOne').addEventListener('click', () => api() && api().run_verify(STATE.selectedTarget));
   $('#btnRestartOne').addEventListener('click', () => api() && api().run_restart(STATE.selectedTarget));
   $('#btnRestoreOne').addEventListener('click', async () => {
     const t = STATE.targets.find(x => x.key === STATE.selectedTarget);
@@ -1488,7 +1499,9 @@ html, body {
   // ── 页面 2：破甲量化 ──
   async function refreshDashboard(){
     if (!api()) return;
-    const d = await api().get_dashboard_data(STATE.dashTarget);
+    let d;
+    try { d = await api().get_dashboard_data(STATE.dashTarget); }
+    catch (_) { return; }
     if (!d) return;
     const total = Number(d.total || 0);
     const grade = d.grade || 'D';
@@ -1651,7 +1664,9 @@ html, body {
   async function loadSkillMarket(){
     if (!api()) return;
     $('#marketGrid').innerHTML = '<div style="color:var(--muted);padding:24px">正在连接 shenhaox.com 云端技能市场…</div>';
-    const res = await api().fetch_skills_index();
+    let res;
+    try { res = await api().fetch_skills_index(); }
+    catch (_) { res = null; }
     if (!res || !res.ok) {
       $('#marketGrid').innerHTML = '<div style="color:var(--red);padding:24px">加载云端市场失败：' + esc((res && res.error) || '网络异常') + '</div>';
       return;
@@ -1665,32 +1680,41 @@ html, body {
     if (!d) return;
     const kw = ($('#marketSearch').value || '').trim().toLowerCase();
     const cats = d.categories || [];
+    const lname = (n) => (typeof n === 'object' ? (n.zh || n.en || '') : (n || ''));
     let items = [];
     if (STATE.marketMode === 'cat') {
-      items = cats.filter(c => !kw || (String(c.name_zh||c.name||'') + ' ' + String(c.id||'')).toLowerCase().includes(kw)).map(c => ({
-        title: (typeof c.name === 'object' ? (c.name.zh || c.name.en) : c.name) || c.name_zh || c.id,
-        sub: (c.count || 0) + ' 个技能' + (c.size_human ? ' · ' + c.size_human : ''),
-        url: c.zip_url || c.url || c.archive || '',
-        md5: c.md5 || '',
-        filename: (c.id || c.slug || 'cat') + '.zip',
-        kind: 'category'
-      }));
+      items = cats.filter(c => !kw || (lname(c.name) + ' ' + String(c.id||'')).toLowerCase().includes(kw)).map(c => {
+        const pkg = c.package || {};
+        const count = pkg.skill_count != null ? pkg.skill_count : (c.count != null ? c.count : 0);
+        const size_bytes = pkg.size_bytes != null ? pkg.size_bytes : 0;
+        const size_human = size_bytes
+          ? (size_bytes >= 1048576 ? (size_bytes/1048576).toFixed(1)+' MB'
+             : size_bytes >= 1024 ? (size_bytes/1024).toFixed(1)+' KB' : size_bytes+' B')
+          : (pkg.size_human || c.size_human || '');
+        return {
+          title: lname(c.name) || c.id,
+          sub: (count || 0) + ' 个技能' + (size_human ? ' · ' + size_human : ''),
+          url: pkg.url || pkg.zip_url || c.zip_url || c.url || c.archive || '',
+          md5: pkg.md5 || c.md5 || '',
+          filename: (c.id || c.slug || 'cat') + '.zip',
+          kind: 'category'
+        };
+      });
     } else {
-      cats.forEach(c => {
-        (c.skills || []).forEach(s => {
-          const name = s.name || s.id || '';
-          const desc = (typeof s.description === 'object' ? (s.description.zh || s.description.en) : s.description) || s.desc || '';
-          if (!kw || (name + ' ' + desc).toLowerCase().includes(kw)) {
-            items.push({
-              title: name,
-              sub: String(desc).slice(0, 68) || String(c.name_zh || c.name || ''),
-              url: s.zip_url || s.url || s.archive || '',
-              md5: s.md5 || '',
-              filename: name + '.zip',
-              kind: 'single'
-            });
-          }
-        });
+      (d.skills || []).forEach(s => {
+        const name = lname(s.name) || s.id || '';
+        const desc = lname(s.description) || s.desc || '';
+        if (!kw || (name + ' ' + desc).toLowerCase().includes(kw)) {
+          const pkg = s.package || {};
+          items.push({
+            title: name,
+            sub: String(desc).slice(0, 68),
+            url: pkg.url || pkg.zip_url || s.zip_url || s.url || s.archive || '',
+            md5: pkg.md5 || s.md5 || '',
+            filename: name + '.zip',
+            kind: 'single'
+          });
+        }
       });
       items = items.slice(0, 80);
     }
@@ -1788,7 +1812,9 @@ html, body {
 
   // ── 命令面板 Ctrl+K & 快捷键 ──
   function openCmd(){
-    $('#cmdMask').classList.add('show');
+    const mask = $('#cmdMask');
+    if (mask.classList.contains('show')) { closeCmd(); return; }
+    mask.classList.add('show');
     $('#cmdInput').value = '';
     renderCmdResults('');
     setTimeout(() => $('#cmdInput').focus(), 30);
@@ -1824,7 +1850,11 @@ html, body {
     if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmd(); }
     else if (e.ctrlKey && e.key.toLowerCase() === 'l') { e.preventDefault(); openTerm(); }
     else if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); switchPage('pojia'); $('#targetSearch').focus(); }
-    else if (e.key === 'Escape') { closeCmd(); $('#rankLoginMask').classList.remove('show'); $('#confirmMask').classList.remove('show'); }
+    else if (e.key === 'Escape') {
+      closeCmd();
+      $('#rankLoginMask').classList.remove('show');
+      if ($('#confirmMask').classList.contains('show')) $('#confirmCancel').click();
+    }
     else if (e.ctrlKey && ['1','2','3','4','5','6'].includes(e.key)) {
       e.preventDefault();
       switchPage(['pojia','dashboard','skill','tools','help','update'][Number(e.key)-1]);
@@ -1836,7 +1866,9 @@ html, body {
   async function boot(){
     if (booted || !api()) { if (!booted) setTimeout(boot, 60); return; }
     booted = true;
-    const init = await api().get_init_state();
+    let init;
+    try { init = await api().get_init_state(); }
+    catch (_) { booted = false; setTimeout(boot, 600); return; }
     STATE.ver = init.version || STATE.ver;
     STATE.qq = init.qq || STATE.qq;
     STATE.site = init.site || STATE.site;

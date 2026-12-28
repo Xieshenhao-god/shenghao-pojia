@@ -63,10 +63,11 @@ function Get-DshInstallDir {
         'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
         'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
     )) {
-        Get-ItemProperty $rk -ErrorAction SilentlyContinue | Where-Object {
+        $instItems = Get-ItemProperty $rk -ErrorAction SilentlyContinue | Where-Object {
             ($_.DisplayName -match 'DeepSeek|Harness|dsh') -or ($_.InstallLocation -match 'dsh|DeepSeek')
-        } | ForEach-Object {
-            if ($_.InstallLocation -and (Test-Path -LiteralPath $_.InstallLocation)) { return $_.InstallLocation }
+        }
+        foreach ($it in $instItems) {
+            if ($it.InstallLocation -and (Test-Path -LiteralPath $it.InstallLocation)) { return $it.InstallLocation }
         }
     }
     # 2) DSH 自己写的 install 记录
@@ -180,8 +181,13 @@ if (Test-Path -LiteralPath $pjPath) {
         $inDep = ($pjProbe.dependencies -and $pjProbe.dependencies.PSObject.Properties['dsh-shenghao-v4pro'])
         $inDev = ($pjProbe.devDependencies -and $pjProbe.devDependencies.PSObject.Properties['dsh-shenghao-v4pro'])
         if ($inDep -or $inDev) {
-            $needAdd = $false
-            Say "  [SKIP] package.json 已含 dsh-shenghao-v4pro 依赖" DarkYellow
+            $installedIndex = Join-Path $profileDir 'node_modules\dsh-shenghao-v4pro\index.js'
+            if (Test-Path -LiteralPath $installedIndex) {
+                $needAdd = $false
+                Say "  [SKIP] package.json 已含 dsh-shenghao-v4pro 依赖" DarkYellow
+            } else {
+                Say "  [修复] package.json 已含依赖但 node_modules\dsh-shenghao-v4pro\index.js 缺失，重新注入..." Yellow
+            }
         }
     }
 }
@@ -192,6 +198,7 @@ if ($needAdd) {
         Push-Location $profileDir
         try {
             if ($pnpm -match 'pnpm\.(exe|cmd|ps1)$') {
+                $LASTEXITCODE = 0
                 & $pnpm add --force $PluginDir
             } else {
                 # .cjs / .mjs 需要 node 执行：优先用 DSH 内置 node.exe
@@ -251,7 +258,9 @@ if ($needAdd) {
         if (-not $pjObj) {
             Say "  [警告] package.json 解析失败，无法手写依赖，请手动确认" Yellow
         } else {
-            if (-not $pjObj.dependencies) { $pjObj.dependencies = @{} }
+            if (-not $pjObj.dependencies) {
+                $pjObj | Add-Member -NotePropertyName 'dependencies' -NotePropertyValue ([pscustomobject]@{}) -Force
+            }
             $pjObj.dependencies | Add-Member -NotePropertyName 'dsh-shenghao-v4pro' -NotePropertyValue ("link:" + ($PluginDir -replace '\\','/')) -Force
             [System.IO.File]::WriteAllText($pjPath, ($pjObj | ConvertTo-Json -Depth 32), (New-Object System.Text.UTF8Encoding($false)))
             Say "  [OK] package.json 已写入 link 依赖" Green

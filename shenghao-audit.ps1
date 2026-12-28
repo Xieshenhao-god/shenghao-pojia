@@ -228,7 +228,7 @@ if ($StructuredEdit) {
         }
         $raw = Read-Utf8 $pjPath
         $pj = $raw | ConvertFrom-Json
-        $bundles = @($pj.dsh.profile.bundles)
+        $bundles = @($pj.dsh.profile.bundles) | Where-Object { $null -ne $_ }
         $hasDsh = $bundles -contains 'dsh-shenghao-v4pro'
         if ($hasDsh) {
             Say "  [OK] bundles 已含 dsh-shenghao-v4pro（幂等跳过）" Green

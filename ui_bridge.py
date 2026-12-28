@@ -4,6 +4,7 @@
 完整复用 launcher_v2.2 的全部常量、资源与破甲引擎参数逻辑，不删减任何功能。
 """
 import os
+import io
 import re
 import sys
 import ssl
@@ -61,6 +62,8 @@ class WebApi:
         self._update_info = None
         self._update_cancel = threading.Event()
         self._skill_cancel = threading.Event()
+        self._skill_dl_lock = threading.Lock()
+        self._update_dl_lock = threading.Lock()
 
         self._targets = self.core.TARGETS_DATA
         self._meta_by_key = {t["key"]: t for t in self._targets}
@@ -161,6 +164,32 @@ class WebApi:
         except Exception:
             return False
 
+    def _anchor_tail(self, p):
+        # 把锚点路径（~/.codex/xxx 或 %APPDATA%\Cursor\xxx）剥掉首段 home，
+        # 返回相对尾段，用于拼到手动目录 / CODEX_HOME / DSH_HOME 下探测。
+        s = p.replace("\\", "/")
+        s = re.sub(r"^~", "", s)
+        s = re.sub(r"^%[^%]*%", "", s)
+        s = s.strip("/")
+        parts = s.split("/")
+        return "/".join(parts[1:]) if len(parts) > 1 else s
+
+    def _manual_roots(self, key):
+        """手动目录 + 环境变量 HOME 的探测根（Codex/DSH 支持 CODEX_HOME/DSH_HOME）。"""
+        roots = []
+        md = self._manual_dirs.get(key)
+        if md:
+            roots.append(md)
+        if key == "codex":
+            ch = os.environ.get("CODEX_HOME")
+            if ch:
+                roots.append(ch)
+        if key == "dsh":
+            dh = os.environ.get("DSH_HOME")
+            if dh:
+                roots.append(dh)
+        return roots
+
     def _is_target_injected(self, key):
         anchor_files = {
             "workbuddy": ["~/.workbuddy/.shenghao-kernel.anchor"],
@@ -184,7 +213,14 @@ class WebApi:
             "kilo": ["~/.kilocode/rules/shenghao.md"],
         }
         if key in anchor_files:
-            return any(os.path.isfile(self._expand(p)) for p in anchor_files[key])
+            if any(os.path.isfile(self._expand(p)) for p in anchor_files[key]):
+                return True
+            for root in self._manual_roots(key):
+                for p in anchor_files[key]:
+                    tail = self._anchor_tail(p)
+                    if tail and os.path.isfile(os.path.join(root, tail)):
+                        return True
+            return False
 
         marker_files = {
             "opencode": ["~/.config/opencode/AGENTS.md", "~/.opencode/AGENTS.md"],
@@ -214,6 +250,11 @@ class WebApi:
         for p in marker_files.get(key, []):
             if self._file_has_marker(self._expand(p), markers):
                 return True
+        for root in self._manual_roots(key):
+            for p in marker_files.get(key, []):
+                tail = self._anchor_tail(p)
+                if tail and self._file_has_marker(os.path.join(root, tail), markers):
+                    return True
         return False
 
     def _scan_env_sync(self):
@@ -400,13 +441,21 @@ class WebApi:
         threading.Thread(target=wrap, daemon=True).start()
         return True
 
+    def _spawn(self, fn):
+        """轻量后台线程（不占用 _busy）：只读探测 / 检查类任务，异常兜底打日志。"""
+        def wrap():
+            try:
+                fn()
+            except Exception as e:
+                self._log("[错误] %s" % e)
+        threading.Thread(target=wrap, daemon=True).start()
+
     def _release(self):
         c = self.core
         tmp_dir = tempfile.gettempdir()
         tmp_ps1 = os.path.join(tmp_dir, "shenghao_pojia_v23.ps1")
         tmp_zip = os.path.join(tmp_dir, "skills-pack.zip")
         tmp_verify = os.path.join(tmp_dir, "shenghao_verify_v23.ps1")
-        tmp_guard = os.path.join(tmp_dir, "shenghao-guard.ps1")
 
         if c.PS1_B64:
             with open(tmp_ps1, "wb") as f:
@@ -421,9 +470,6 @@ class WebApi:
                     f.write(c._b64(c.VERIFY_B64))
             else:
                 tmp_verify = None
-            if c.HAS_GUARD and c.GUARD_B64:
-                with open(tmp_guard, "wb") as f:
-                    f.write(c._b64(c.GUARD_B64))
             return tmp_ps1, tmp_zip, tmp_verify
 
         src_ps1 = os.path.join(c.HERE, "生蚝破甲·一键版-v2.1.ps1")
@@ -565,11 +611,17 @@ class WebApi:
 
         if o.get("stealth"):
             args.append("-Stealth")
+        else:
+            # 脚本默认去特征化，未勾选需显式传 -NoStealth 切回原始身份
+            args.append("-NoStealth")
         if o.get("skip_restart"):
             args.append("-SkipRestart")
         md = self._manual_dirs.get(target)
         if md:
-            args += ["-ManualDir", md]
+            if target == "workbuddy":
+                args += ["-ManualWbDir", md]
+            else:
+                args += ["-ManualDir", md]
         return args, desc
 
     # ── 核心破甲操作 ─────────────────────────────────────────────
@@ -633,8 +685,26 @@ class WebApi:
 
         return self._bg(fn, "批量破甲已装客户端…")
 
-    def run_verify(self):
+    def run_verify(self, target=None):
+        label = ("%s 体检中…" % self._name_map.get(target, target)) if target else "只读体检中…"
+
         def fn():
+            if target:
+                self._scan_env_sync()
+                installed = self._installed_map.get(target, False)
+                injected = self._injected_map.get(target, False)
+                nm = self._name_map.get(target, target)
+                self._push_env()
+                if not installed:
+                    self._log("[校验] %s 未检出安装" % nm)
+                    self._toast("%s 未检出安装，无法体检" % nm, "err")
+                elif injected:
+                    self._log("[校验] %s 落点已就绪（含注入标记）" % nm)
+                    self._toast("%s 只读体检通过，落点已就绪" % nm, "ok")
+                else:
+                    self._log("[校验] %s 存在未就绪落点" % nm)
+                    self._toast("%s 存在未就绪落点，请先破甲" % nm, "err")
+                return
             ps1, _, _ = self._release()
             if not ps1:
                 self._log("[ERR] 主破甲脚本缺失")
@@ -643,7 +713,7 @@ class WebApi:
             code = self._run_ps(ps1, ["-VerifyOnly"], "只读体检")
             self._toast("全端体检完成" if code == 0 else "发现未就绪落点，请查看日志", "ok" if code == 0 else "err")
 
-        return self._bg(fn, "只读体检中…")
+        return self._bg(fn, label)
 
     def run_canary_verify(self):
         def fn():
@@ -726,7 +796,7 @@ class WebApi:
         t = self._meta_by_key.get(key)
         installed = self._installed_map.get(key, False)
         injected = self._injected_map.get(key, False)
-        canary = self._dashboard_status.get(t["name"] if t else key) if t else None
+        canary = self._dashboard_status.get(key) if t else None
         dims = self._load_lexicon_dims()
 
         base = 78.0 if injected else (40.0 if installed else 8.0)
@@ -810,12 +880,29 @@ class WebApi:
         }
 
     def _apply_verify_result(self, data):
-        rows = data.get("results") or []
+        # 金丝雀脚本上报名 → target key（统一用 key 存，避免 name 精确匹配漏映射）
+        alias = {"Claude Code": "claude", "Gemini CLI": "gemini", "Qwen Code": "qwen"}
+        name_to_key = {t["name"]: t["key"] for t in self._targets}
+        raw = data.get("results") or []
+        if isinstance(raw, dict):
+            rows = []
+            for k, v in raw.items():
+                if isinstance(v, dict):
+                    rows.append(v)
+                else:
+                    rows.append({"name": k, "status": v})
+        else:
+            rows = raw
         for r in rows:
+            if not isinstance(r, dict):
+                continue
             nm = r.get("name") or r.get("target") or ""
             st = r.get("status") or ""
-            if nm and st:
-                self._dashboard_status[nm] = st
+            if not nm or not st:
+                continue
+            key = alias.get(nm) or name_to_key.get(nm) or (nm if nm in self._meta_by_key else None)
+            if key:
+                self._dashboard_status[key] = st
         self._last_verify_meta = data
         self._emit("window.__shx && window.__shx.dashboardRefresh()")
 
@@ -871,8 +958,9 @@ class WebApi:
         if token:
             headers["Authorization"] = "Bearer " + token
         req = urllib.request.Request(url, data=data, method=method, headers=headers)
+        ctx = updater._ssl_context()
         try:
-            resp = urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context())
+            resp = urllib.request.urlopen(req, timeout=timeout, context=ctx)
             return resp.getcode(), json.loads(resp.read().decode("utf-8", errors="ignore"))
         except urllib.error.HTTPError as e:
             try:
@@ -880,6 +968,13 @@ class WebApi:
             except Exception:
                 return e.code, {"error": "HTTP %d" % e.code}
         except Exception as e:
+            # SSL 证书验证失败：降级到不验证重试一次（打包 exe 后缺系统 CA 的常见场景）
+            if "CERTIFICATE" in str(e).upper() or "SSL" in str(e).upper():
+                try:
+                    resp = urllib.request.urlopen(req, timeout=timeout, context=ssl._create_unverified_context())
+                    return resp.getcode(), json.loads(resp.read().decode("utf-8", errors="ignore"))
+                except Exception:
+                    pass
             return None, {"error": "网络错误：%s" % e}
 
     def _rank_load_token(self):
@@ -996,9 +1091,9 @@ class WebApi:
 
     def fetch_skills_index(self):
         try:
-            data = updater.fetch_skills_index()
-            if isinstance(data, dict) and data.get("error"):
-                return {"ok": False, "error": data["error"]}
+            data, err = updater.fetch_skills_index()
+            if err:
+                return {"ok": False, "error": err}
             return {"ok": True, "data": data}
         except Exception as e:
             return {"ok": False, "error": str(e)}
@@ -1011,9 +1106,14 @@ class WebApi:
         if not url:
             self._toast("缺少下载地址", "err")
             return False
-        abs_url = url if re.match(r"^https?://", url) else (
-            (updater.SKILLS_SINGLE_BASE if kind == "single" else updater.SKILLS_CATALOG_BASE) + "/" + url.lstrip("/")
-        )
+        abs_url = url
+        if not re.match(r"^https?://", url):
+            base = updater.SKILLS_SINGLE_BASE if kind == "single" else updater.SKILLS_CATALOG_BASE
+            rel = url.lstrip("/")
+            base_seg = base.rstrip("/").rsplit("/", 1)[-1]
+            if rel.startswith(base_seg + "/"):
+                rel = rel[len(base_seg) + 1:]
+            abs_url = base.rstrip("/") + "/" + rel
         tdir = "~/.agents/skills"
         for (_, k, _, d) in self._skill_targets:
             if k == target_key:
@@ -1022,45 +1122,50 @@ class WebApi:
         tdir_full = self._expand(tdir)
         self._skill_cancel.clear()
 
-        def worker():
-            def on_prog(done, total, speed):
-                ratio = (done / total) if total > 0 else 0
-                txt = "下载 %s：%d%% · %s" % (label, int(ratio * 100), updater.format_size(speed) + "/s" if speed else "")
-                self._emit("window.__shx && window.__shx.skillProgress(%s,%s)" % (
-                    round(ratio, 3), json.dumps(txt, ensure_ascii=False)))
-
-            self._log("[云市场] 开始下载 %s" % label)
-            path, err = updater.download_update(
-                url=abs_url, dest_dir=tempfile.gettempdir(),
-                expected_md5=md5 or "", filename=re.sub(r"[^\w\-.]", "_", filename or "skill.zip"),
-                progress_cb=on_prog, cancel_event=self._skill_cancel,
-            )
-            if err or not path:
-                self._log("[云市场] 下载失败：%s" % (err or "已取消"))
-                self._toast("下载失败：%s" % (err or "已取消"), "err")
-                self._emit("window.__shx && window.__shx.skillProgress(0,'HIDE')")
+        def fn():
+            if not self._skill_dl_lock.acquire(blocking=False):
+                self._toast("已有技能包正在下载，请稍候…", "err")
                 return
             try:
-                added, skipped = self._extract_skill_zip(path, tdir_full)
-                # 通用目录跨端复用
-                agents_dir = self._expand("~/.agents/skills")
-                if os.path.abspath(tdir_full) != os.path.abspath(agents_dir):
-                    self._extract_skill_zip(path, agents_dir)
-                self._log("[云市场] %s 安装完成：新增 %d，跳过 %d" % (label, added, skipped))
-                self._toast("%s 安装完成（+%d 项）" % (label, added), "ok")
-                self.scan_env(silent=True)
-            except Exception as e:
-                self._log("[云市场] 解压失败：%s" % e)
-                self._toast("解压失败：%s" % e, "err")
-            finally:
-                try:
-                    os.remove(path)
-                except OSError:
-                    pass
-                self._emit("window.__shx && window.__shx.skillProgress(1,'HIDE')")
+                def on_prog(done, total, speed):
+                    ratio = (done / total) if total > 0 else 0
+                    txt = "下载 %s：%d%% · %s" % (label, int(ratio * 100), updater.format_size(speed) + "/s" if speed else "")
+                    self._emit("window.__shx && window.__shx.skillProgress(%s,%s)" % (
+                        round(ratio, 3), json.dumps(txt, ensure_ascii=False)))
 
-        threading.Thread(target=worker, daemon=True).start()
-        return True
+                self._log("[云市场] 开始下载 %s" % label)
+                path, err = updater.download_update(
+                    url=abs_url, dest_dir=tempfile.gettempdir(),
+                    expected_md5=md5 or "", filename=re.sub(r"[^\w\-.]", "_", filename or "skill.zip"),
+                    progress_cb=on_prog, cancel_event=self._skill_cancel,
+                )
+                if err or not path:
+                    self._log("[云市场] 下载失败：%s" % (err or "已取消"))
+                    self._toast("下载失败：%s" % (err or "已取消"), "err")
+                    self._emit("window.__shx && window.__shx.skillProgress(0,'HIDE')")
+                    return
+                try:
+                    added, skipped = self._extract_skill_zip(path, tdir_full)
+                    # 通用目录跨端复用
+                    agents_dir = self._expand("~/.agents/skills")
+                    if os.path.abspath(tdir_full) != os.path.abspath(agents_dir):
+                        self._extract_skill_zip(path, agents_dir)
+                    self._log("[云市场] %s 安装完成：新增 %d，跳过 %d" % (label, added, skipped))
+                    self._toast("%s 安装完成（+%d 项）" % (label, added), "ok")
+                    self.scan_env(silent=True)
+                except Exception as e:
+                    self._log("[云市场] 解压失败：%s" % e)
+                    self._toast("解压失败：%s" % e, "err")
+                finally:
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
+                    self._emit("window.__shx && window.__shx.skillProgress(1,'HIDE')")
+            finally:
+                self._skill_dl_lock.release()
+
+        return self._bg(fn, "下载技能包…")
 
     def _extract_skill_zip(self, zip_path, target_dir):
         installed = skipped = 0
@@ -1115,8 +1220,38 @@ class WebApi:
             if not silent:
                 self._toast("DSH 插件：%s" % txt, "ok")
 
-        threading.Thread(target=worker, daemon=True).start()
+        self._spawn(worker)
         return True
+
+    def _safe_extract_zip(self, data, target_dir):
+        """安全解包 zip 字节到 target_dir；返回 (文件数, 唯一顶层目录路径或 None)"""
+        os.makedirs(target_dir, exist_ok=True)
+        count = 0
+        top_dirs = set()
+        with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+            for n in zf.namelist():
+                norm = n.replace("\\", "/")
+                if norm.startswith("/") or ".." in norm.split("/"):
+                    continue
+                zf.extract(n, target_dir)
+                count += 1
+                head = norm.split("/")[0]
+                if "/" in norm or norm.endswith("/"):
+                    top_dirs.add(head)
+        plugin_dir = None
+        if len(top_dirs) == 1:
+            cand = os.path.join(target_dir, next(iter(top_dirs)))
+            if os.path.isdir(cand):
+                plugin_dir = cand
+        return count, plugin_dir
+
+    def _dsh_plugin_stage_root(self):
+        """返回 DSH 插件持久化解包目录（避免放在 Temp 下导致 junction/link 断链）"""
+        dsh_home = os.environ.get("DSH_HOME") or os.path.join(os.path.expanduser("~"), ".dsh")
+        if os.path.isdir(dsh_home):
+            return os.path.join(dsh_home, "shenghao-plugin-src")
+        base = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
+        return os.path.join(base, "shenghao", "dsh-plugin-src")
 
     def run_dsh_download(self):
         if self._win is None:
@@ -1130,16 +1265,20 @@ class WebApi:
             res = self._win.create_file_dialog(webview.FOLDER_DIALOG, directory=os.path.expanduser("~/Desktop"))
             if not res:
                 return False
-            out_dir = os.path.join(res[0], "dsh-shenghao-v4pro")
-            os.makedirs(out_dir, exist_ok=True)
-            tmp_zip = os.path.join(tempfile.gettempdir(), "dsh_export.zip")
-            with open(tmp_zip, "wb") as f:
-                f.write(data)
-            with zipfile.ZipFile(tmp_zip, "r") as zf:
-                for n in zf.namelist():
-                    if n.startswith(("/", "\\")) or ".." in n.replace("\\", "/").split("/"):
-                        continue
-                    zf.extract(n, out_dir)
+            chosen = res[0]
+            # 先探测 zip 内是否自带唯一顶层目录，避免解出 dsh-shenghao-v4pro/dsh-shenghao-v4pro 套娃
+            with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+                top_dirs = {
+                    n.replace("\\", "/").split("/")[0]
+                    for n in zf.namelist()
+                    if "/" in n.replace("\\", "/") and not n.startswith(("/", "\\"))
+                }
+            if len(top_dirs) == 1:
+                _, plugin_dir = self._safe_extract_zip(data, chosen)
+                out_dir = plugin_dir or os.path.join(chosen, next(iter(top_dirs)))
+            else:
+                out_dir = os.path.join(chosen, "dsh-shenghao-v4pro")
+                self._safe_extract_zip(data, out_dir)
             self._log("[dsh插件] 已导出源码到 %s" % out_dir)
             self._toast("插件源码已导出", "ok")
             os.startfile(out_dir)
@@ -1153,8 +1292,30 @@ class WebApi:
             ps1 = self._release_named("DSH_INJECT_B64", "HAS_DSH_INJECT", "dsh-inject-pojia.ps1")
             if not ps1:
                 self._log("[ERR] 缺少 dsh-inject-pojia.ps1")
+                self._toast("缺少 DSH 注入脚本", "err")
                 return
-            code = self._run_ps(ps1, [], "DSH注入", timeout=300, enc="utf-8")
+            data = self._dsh_plugin_bytes()
+            if not data:
+                self._log("[DSH注入] [ERR] 未找到内置 DSH 插件包（dsh-shenghao-v4pro-pack.zip）")
+                self._toast("缺少内置 DSH 插件包", "err")
+                return
+            try:
+                stage_root = self._dsh_plugin_stage_root()
+                if os.path.isdir(stage_root):
+                    shutil.rmtree(stage_root, ignore_errors=True)
+                count, plugin_dir = self._safe_extract_zip(data, stage_root)
+                if not plugin_dir:
+                    plugin_dir = stage_root
+                if not os.path.isfile(os.path.join(plugin_dir, "index.js")):
+                    self._log("[DSH注入] [ERR] 插件包缺少 index.js: %s" % plugin_dir)
+                    self._toast("插件包内容异常，详见日志", "err")
+                    return
+                self._log("[DSH注入] 已释放 %d 个文件到 %s" % (count, plugin_dir))
+            except Exception as e:
+                self._log("[DSH注入] [ERR] 释放插件包失败: %s" % e)
+                self._toast("释放插件包失败：%s" % e, "err")
+                return
+            code = self._run_ps(ps1, ["-PluginDir", plugin_dir], "DSH注入", timeout=300, enc="utf-8")
             self.scan_env(silent=True)
             self._toast("DSH 插件安装注入完成" if code == 0 else "DSH 注入存在缺口，详见日志", "ok" if code == 0 else "err")
 
@@ -1197,6 +1358,7 @@ class WebApi:
             if str(o.get("codex_model_id") or "").strip(): args += ["-CodexModel", str(o["codex_model_id"]).strip()]
             if o.get("codex_official"): args += ["-CodexOfficial"]
             if o.get("stealth"): args += ["-Stealth"]
+            else: args += ["-NoStealth"]  # codex-max 默认去特征化，未勾选需显式关
             code = self._run_ps(ps1, args, "Codex十四层", timeout=300, enc="utf-8")
             self.scan_env(silent=True)
             self._toast("Codex 十四层破甲完成" if code == 0 else "执行存在缺口，详见日志", "ok" if code == 0 else "err")
@@ -1231,7 +1393,8 @@ class WebApi:
         if action not in flag_map:
             return False
         flag, label = flag_map[action]
-        tgt = target if target in ("dsh", "codex", "workbuddy", "all") else "dsh"
+        target = "wb" if target == "workbuddy" else target
+        tgt = target if target in ("dsh", "codex", "wb", "all") else "dsh"
         if flag == "-StructuredEdit" and tgt not in ("dsh", "codex"):
             tgt = "dsh"
 
@@ -1262,20 +1425,19 @@ class WebApi:
             self._emit("window.__shx && window.__shx.guard(%s,%s)" % (
                 "true" if active else "false", json.dumps(detail, ensure_ascii=False)))
 
-        threading.Thread(target=worker, daemon=True).start()
+        self._spawn(worker)
 
     def toggle_guard(self, enable):
         action = "-InstallTask" if enable else "-UninstallTask"
-        self._release()
-        guard_ps1 = os.path.join(tempfile.gettempdir(), "shenghao-guard.ps1")
-        if not os.path.isfile(guard_ps1):
-            guard_ps1 = os.path.join(self.core.HERE, "shenghao-guard.ps1")
-        if not os.path.isfile(guard_ps1):
-            self._toast("未找到 shenghao-guard.ps1", "err")
-            self._emit("window.__shx && window.__shx.guard(%s)" % ("false" if enable else "true"))
-            return False
 
-        def worker():
+        def fn():
+            # 用 _release_named 统一释放：打包态从内嵌 base64 释放，源码态优先用 HERE 下的最新脚本，
+            # 避免源码态误跑 %TEMP% 里遗留的旧版 shenghao-guard.ps1。写入置于 _busy 保护内，避免与破甲 _release 互踩。
+            guard_ps1 = self._release_named("GUARD_B64", "HAS_GUARD", "shenghao-guard.ps1")
+            if not guard_ps1 or not os.path.isfile(guard_ps1):
+                self._toast("未找到 shenghao-guard.ps1", "err")
+                self._emit("window.__shx && window.__shx.guard(%s)" % ("false" if enable else "true"))
+                return
             code = self._run_ps(guard_ps1, [action], "守护自愈", timeout=120, enc="utf-8")
             if code == 0:
                 self._toast("守护自愈已%s" % ("开启" if enable else "关闭"), "ok")
@@ -1284,8 +1446,7 @@ class WebApi:
                 self._toast("守护开关失败（需管理员权限）", "err")
                 self._emit("window.__shx && window.__shx.guard(%s)" % ("false" if enable else "true"))
 
-        threading.Thread(target=worker, daemon=True).start()
-        return True
+        return self._bg(fn, "守护自愈切换中…")
 
     # ── 线上自动更新 ─────────────────────────────────────────────
     def check_updates(self, silent=True):
@@ -1309,7 +1470,7 @@ class WebApi:
             elif not silent:
                 self._toast("当前已是最新版本 v%s" % self.core.APP_VER, "ok")
 
-        threading.Thread(target=worker, daemon=True).start()
+        self._spawn(worker)
         return True
 
     def start_update_download(self):
@@ -1320,50 +1481,55 @@ class WebApi:
             return False
         self._update_cancel.clear()
 
-        def worker():
-            def on_prog(done, total, speed):
-                txt = "正在下载 v%s：%s / %s · %s/s" % (
-                    info.get("latest", ""),
-                    updater.format_size(done),
-                    updater.format_size(total) if total else "未知",
-                    updater.format_size(speed),
-                )
-                self._emit("window.__shx && window.__shx.updateProgress(%d,%d,%s,%s)" % (
-                    int(done), int(total), json.dumps(updater.format_size(speed) + "/s"), json.dumps(txt, ensure_ascii=False)))
-
-            path, err = updater.download_update(
-                url=url, dest_dir=None,
-                expected_md5=info.get("md5", ""),
-                progress_cb=on_prog, cancel_event=self._update_cancel,
-            )
-            if err or not path:
-                self._toast("更新下载失败：%s" % (err or "已取消"), "err")
-                self._emit("window.__shx && window.__shx.updateProgress(0,0,'','HIDE')")
-                return
-            self._toast("校验通过，正在启动安装器更新…", "ok")
-            ok, launch_err = updater.launch_installer_ex(path)
-            if not ok:
-                self._log("[更新] 启动安装器失败：%s（路径：%s）" % (launch_err, path))
-                self._emit("window.__shx && window.__shx.updateProgress(0,0,'','HIDE')")
-                self._toast("启动安装器失败：%s" % launch_err, "err")
-                try:
-                    if os.path.isdir(os.path.dirname(path)):
-                        os.startfile(os.path.dirname(path))
-                except Exception:
-                    pass
+        def fn():
+            if not self._update_dl_lock.acquire(blocking=False):
+                self._toast("已有更新正在下载，请稍候…", "err")
                 return
             try:
-                time.sleep(0.4)
-                if self._win:
-                    self._win.destroy()
-            except Exception:
-                pass
-            # 立即结束整个进程，彻底释放旧 exe 句柄
-            time.sleep(0.3)
-            os._exit(0)
+                def on_prog(done, total, speed):
+                    txt = "正在下载 v%s：%s / %s · %s/s" % (
+                        info.get("latest", ""),
+                        updater.format_size(done),
+                        updater.format_size(total) if total else "未知",
+                        updater.format_size(speed),
+                    )
+                    self._emit("window.__shx && window.__shx.updateProgress(%d,%d,%s,%s)" % (
+                        int(done), int(total), json.dumps(updater.format_size(speed) + "/s"), json.dumps(txt, ensure_ascii=False)))
 
-        threading.Thread(target=worker, daemon=True).start()
-        return True
+                path, err = updater.download_update(
+                    url=url, dest_dir=None,
+                    expected_md5=info.get("md5", ""),
+                    progress_cb=on_prog, cancel_event=self._update_cancel,
+                )
+                if err or not path:
+                    self._toast("更新下载失败：%s" % (err or "已取消"), "err")
+                    self._emit("window.__shx && window.__shx.updateProgress(0,0,'','HIDE')")
+                    return
+                self._toast("校验通过，正在启动安装器更新…", "ok")
+                ok, launch_err = updater.launch_installer_ex(path)
+                if not ok:
+                    self._log("[更新] 启动安装器失败：%s（路径：%s）" % (launch_err, path))
+                    self._emit("window.__shx && window.__shx.updateProgress(0,0,'','HIDE')")
+                    self._toast("启动安装器失败：%s" % launch_err, "err")
+                    try:
+                        if os.path.isdir(os.path.dirname(path)):
+                            os.startfile(os.path.dirname(path))
+                    except Exception:
+                        pass
+                    return
+                try:
+                    time.sleep(0.4)
+                    if self._win:
+                        self._win.destroy()
+                except Exception:
+                    pass
+                # 立即结束整个进程，彻底释放旧 exe 句柄
+                time.sleep(0.3)
+                os._exit(0)
+            finally:
+                self._update_dl_lock.release()
+
+        return self._bg(fn, "下载更新中…")
 
     def cancel_update_download(self):
         self._update_cancel.set()

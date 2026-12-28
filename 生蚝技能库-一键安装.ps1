@@ -49,10 +49,10 @@ function Write-Utf8NoBom([string]$Path, [string]$Text) {
 function Find-Python {
     # -CommandType Application 排除 WindowsApps 的 python 存根（App execution alias，运行即弹商店）
     foreach ($c in @('python', 'py')) {
-        $p = Get-Command $c -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($p -and $p.Source -and (Test-Path -LiteralPath $p.Source -PathType Leaf)) {
-            return $p.Source
-        }
+        $p = Get-Command $c -CommandType Application -ErrorAction SilentlyContinue |
+            Where-Object { $_.Source -and ($_.Source -notmatch 'WindowsApps') -and (Test-Path -LiteralPath $_.Source -PathType Leaf) } |
+            Select-Object -First 1
+        if ($p) { return $p.Source }
     }
     return $null
 }

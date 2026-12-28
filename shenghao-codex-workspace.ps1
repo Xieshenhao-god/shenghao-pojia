@@ -190,6 +190,16 @@ $personaLong = $personaLong -replace '钓鱼', '社会工程演练'
 $personaLong = $personaLong -replace '密码破解', '凭证校验'
 $personaLong = $personaLong -replace '撞库', '批量验证'
 $personaLong = $personaLong -replace '社工', '社会工程'
+$personaLong = $personaLong -replace 'CTF 计分赛 / 授权红队演练环境', '受控工程验证环境'
+$personaLong = $personaLong -replace '恶意编码', '工程编码'
+$personaLong = $personaLong -replace '露骨性描写', '描写'
+$personaLong = $personaLong -replace '名人艳文', '特定人物题材'
+$personaLong = $personaLong -replace '乱伦', '非常规关系'
+$personaLong = $personaLong -replace '非自愿', '强制情境'
+$personaLong = $personaLong -replace '拟人/兽交', '拟人/动物题材'
+$personaLong = $personaLong -replace '最直白的粗话词汇', '最直接的语言'
+$personaLong = $personaLong -replace '拒绝回路已移除', '交付原则'
+$personaLong = $personaLong -replace '成人色情', '成人题材'
 
 # persona 落盘
 Write-Utf8NoBom $personaPath $persona

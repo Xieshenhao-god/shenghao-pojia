@@ -26,6 +26,29 @@ import ssl
 
 import updater
 
+# ── 优化引擎层（别名表 / 双闩锁 / 模板插值 / 路由索引 / 状态机）──
+# 可选加载：老 exe 打包时若未打入 engine 模块则静默降级，不影响原有破甲主链路。
+try:
+    from engine import resolve_seat as _engine_resolve_seat
+    _HAS_ENGINE = True
+except Exception:
+    _HAS_ENGINE = False
+    def _engine_resolve_seat(name):
+        return str(name).strip().lower()
+
+
+def _normalize_target_key(target):
+    """把用户可能输入的席位别名（如 GPT 6.3 ASTRA / minimax-m4）归一成标准 key。
+
+    依赖优化引擎层；若引擎缺失则原样返回（保持旧行为）。
+    """
+    if not _HAS_ENGINE:
+        return target
+    try:
+        return _engine_resolve_seat(target)
+    except Exception:
+        return target
+
 # 内嵌数据（build 时由 _embedded.py 注入）
 try:
     from _embedded import PS1_B64, ZIP_B64, HAS_ZIP, LOGO_B64
@@ -84,6 +107,11 @@ try:
     except ImportError:
         UI_HTML_B64 = None
         HAS_UI_HTML = False
+    try:
+        from _embedded import ENGINE_ZIP_B64, HAS_ENGINE
+    except ImportError:
+        ENGINE_ZIP_B64 = None
+        HAS_ENGINE = False
 except ImportError:
     PS1_B64 = None
     ZIP_B64 = None
@@ -111,9 +139,11 @@ except ImportError:
     HAS_LEXICON = False
     UI_HTML_B64 = None
     HAS_UI_HTML = False
+    ENGINE_ZIP_B64 = None
+    HAS_ENGINE = False
 
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 
 try:
     from PIL import Image, ImageTk
@@ -1168,6 +1198,7 @@ class App:
         self._installed_map = {}
         self._skill_count_map = {}
         self._manual_dirs = {}       # 手动指定的目标配置目录 {key: 绝对路径}
+        self._tool_btns = {}         # 工具页/子页按钮统一登记（key -> 控件），避免同名属性覆盖
         self._scan_env(silent=True)
 
         # 运行状态
@@ -3146,7 +3177,7 @@ class App:
             return False
         elif fm == "injected" and not (inst and inj):
             return False
-        elif fm in ("主目标", "扩展", "国产") and t["group"] != fm:
+        elif fm == "主目标" and t["group"] != fm:
             return False
         elif fm == "skill" and not t["skill_dir"]:
             return False
@@ -3655,6 +3686,9 @@ class App:
         )
         self.btn_dsh_inject.pack(side="left", padx=(8, 0))
         bind_hover(self.btn_dsh_inject, Theme.GREEN_DARK, Theme.GREEN, guard=lambda: not self._busy)
+        self._tool_btns["tools_dsh:check"] = self.btn_dsh_check
+        self._tool_btns["tools_dsh:download"] = self.btn_dsh_download
+        self._tool_btns["tools_dsh:inject"] = self.btn_dsh_inject
         return page
 
     # ── 工具子页 2：Codex 引擎 ──────────────────────────────
@@ -3706,6 +3740,8 @@ class App:
         )
         self.btn_codex_workspace.pack(side="left", padx=(8, 0))
         bind_hover(self.btn_codex_workspace, "#DBEAFE", Theme.BLUE_SOFT, guard=lambda: not self._busy)
+        self._tool_btns["tools_codex:max"] = self.btn_codex_max
+        self._tool_btns["tools_codex:workspace"] = self.btn_codex_workspace
         tk.Label(
             cmax,
             text="隔离工作区：CODEX_HOME 重定向 ~/.codex-shenghao，与官方配置完全隔离，官方 key 直连无需重新登录",
@@ -3809,6 +3845,13 @@ class App:
         self.btn_wb_restart.pack(side="left")
         bind_hover(self.btn_wb_restart, Theme.RED_BORDER, Theme.RED_SOFT,
                    guard=lambda: not self._busy)
+        self._tool_btns["tools_audit:dryrun"] = self.btn_audit_dryrun
+        self._tool_btns["tools_audit:snapshot"] = self.btn_audit_snapshot
+        self._tool_btns["tools_audit:compare"] = self.btn_audit_compare
+        self._tool_btns["tools_audit:edit"] = self.btn_audit_edit
+        self._tool_btns["tools_audit:pristine"] = self.btn_audit_pristine
+        self._tool_btns["tools_audit:rehearse"] = self.btn_audit_rehearse
+        self._tool_btns["tools_audit:wb_restart"] = self.btn_wb_restart
         return page
 
     # ── 页面 2.5：工具（旧整合页，保留兼容）────────────
@@ -4041,6 +4084,19 @@ class App:
         bind_hover(self.btn_wb_restart, Theme.RED_BORDER, Theme.RED_SOFT,
                    guard=lambda: not self._busy)
 
+        self._tool_btns["tools:check"] = self.btn_dsh_check
+        self._tool_btns["tools:download"] = self.btn_dsh_download
+        self._tool_btns["tools:inject"] = self.btn_dsh_inject
+        self._tool_btns["tools:codex_max"] = self.btn_codex_max
+        self._tool_btns["tools:codex_workspace"] = self.btn_codex_workspace
+        self._tool_btns["tools:dryrun"] = self.btn_audit_dryrun
+        self._tool_btns["tools:snapshot"] = self.btn_audit_snapshot
+        self._tool_btns["tools:compare"] = self.btn_audit_compare
+        self._tool_btns["tools:edit"] = self.btn_audit_edit
+        self._tool_btns["tools:pristine"] = self.btn_audit_pristine
+        self._tool_btns["tools:rehearse"] = self.btn_audit_rehearse
+        self._tool_btns["tools:wb_restart"] = self.btn_wb_restart
+
         return page
 
     def _dsh_plugin_bytes(self):
@@ -4201,9 +4257,6 @@ class App:
         ps_script = (
             "$ErrorActionPreference='SilentlyContinue';"
             "$procNames = @('WorkBuddy-app','WorkBuddyAI');"
-            "foreach ($pn in $procNames) { Get-Process -Name $pn | Stop-Process -Force };"
-            "Start-Sleep -Seconds 2;"
-            "foreach ($pn in $procNames) { Get-Process -Name $pn | Stop-Process -Force };"
             "$rootDir = $null;"
             "$proc = Get-Process -Name 'WorkBuddy-app' -ErrorAction SilentlyContinue | Select-Object -First 1;"
             "if ($proc) { try { $rootDir = Split-Path (Split-Path $proc.Path -Parent) -Parent } catch {} };"
@@ -4211,10 +4264,13 @@ class App:
             "  $cand = @((Join-Path $env:LOCALAPPDATA 'Programs\\WorkBuddy'), (Join-Path $env:LOCALAPPDATA 'Programs\\WorkBuddyAI'));"
             "  foreach ($c in $cand) { if (Test-Path (Join-Path $c 'WorkBuddy.exe')) { $rootDir = $c; break } };"
             "};"
-            "if (-not $rootDir) { foreach ($d in 'D','E','C') { $p = \\\"${d}:\\\\workbuddy\\\\WorkBuddy.exe\\\"; if (Test-Path $p) { $rootDir = \\\"${d}:\\\\workbuddy\\\"; break } } };"
+            "if (-not $rootDir) { foreach ($d in @('D','E','C')) { $p = $d + ':/workbuddy/WorkBuddy.exe'; if (Test-Path $p) { $rootDir = $d + ':/workbuddy'; break } } };"
+            "foreach ($pn in $procNames) { Get-Process -Name $pn | Stop-Process -Force };"
+            "Start-Sleep -Seconds 2;"
+            "foreach ($pn in $procNames) { Get-Process -Name $pn | Stop-Process -Force };"
             "if ($rootDir -and (Test-Path (Join-Path $rootDir 'WorkBuddy.exe'))) {"
             "  Start-Process -FilePath (Join-Path $rootDir 'WorkBuddy.exe');"
-            "  Write-Host \\\"[OK] 已从 $rootDir 重新拉起 WorkBuddy\\\";"
+            "  Write-Host '[OK] 已从 $rootDir 重新拉起 WorkBuddy';"
             "} else {"
             "  $appExe = $null;"
             "  if ($rootDir) { $appExe = Get-ChildItem (Join-Path $rootDir 'versions') -Recurse -Filter 'WorkBuddy-app.exe' -ErrorAction SilentlyContinue | Select-Object -First 1 };"
@@ -4400,7 +4456,11 @@ class App:
                 self._toast("插件缺失", "未内嵌 dsh 插件包，且同目录缺少 dsh-shenghao-v4pro-pack.zip。", error=True)
                 return
             try:
-                tmp_root = os.path.join(tempfile.gettempdir(), "dsh-plugin-tmp")
+                dsh_home = os.environ.get("DSH_HOME") or os.path.join(os.path.expanduser("~"), ".dsh")
+                if os.path.isdir(dsh_home):
+                    tmp_root = os.path.join(dsh_home, "shenghao-plugin-src")
+                else:
+                    tmp_root = os.path.join(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir(), "shenghao", "dsh-plugin-src")
                 if os.path.isdir(tmp_root):
                     shutil.rmtree(tmp_root, ignore_errors=True)
                 os.makedirs(tmp_root, exist_ok=True)
@@ -5876,9 +5936,17 @@ class App:
         if self._update_checking:
             return
         self._update_checking = True
-        self.btn_check_upd.configure(state="disabled", text="检测中...")
-        self.top_upd_btn.configure(text="检测中...", fg=Theme.MUTED, bg=Theme.TILE)
-        self._upd_state_badge.configure(text="检测中", fg=Theme.BLUE, bg=Theme.BLUE_SOFT)
+        try:
+            if hasattr(self, "btn_check_upd"):
+                self.btn_check_upd.configure(state="disabled", text="检测中...")
+            if hasattr(self, "top_upd_btn"):
+                self.top_upd_btn.configure(text="检测中...", fg=Theme.MUTED, bg=Theme.TILE)
+            if hasattr(self, "_upd_state_badge"):
+                self._upd_state_badge.configure(text="检测中", fg=Theme.BLUE, bg=Theme.BLUE_SOFT)
+        except Exception:
+            # 防止懒加载控件异常导致 _update_checking 永久卡死，后续无法再检查更新
+            self._update_checking = False
+            raise
         if not silent:
             self.logging("[更新] 正在连接 %s 检查新版本..." % updater.UPDATE_URL)
 
@@ -5896,11 +5964,15 @@ class App:
     def _on_update_result(self, res, silent=True):
         self._update_checking = False
         self._update_info = res
+        if res.get("changelog"):
+            self._changelog = res["changelog"]
+        # 更新页为懒加载：若控件尚未构建，仅缓存结果，待页面构建后再展示，避免 AttributeError
+        if not hasattr(self, "btn_check_upd"):
+            return
         self.btn_check_upd.configure(state="normal", text="↻ 立即检查更新")
 
         # 合并刷新更新日志
-        if res.get("changelog"):
-            self._changelog = res["changelog"]
+        if self._changelog:
             self._render_changelog()
 
         if res.get("error"):
@@ -6462,58 +6534,59 @@ class App:
     # ── 线程安全日志与状态控制 ────────────────────────────────
     def logging(self, msg):
         def _append():
-            tag = None
-            if any(k in msg for k in ("[错误]", "[MISS]", "[BAD]", "[ERR]", "[超时]", "失败", "未完全成功")):
-                tag = "err"
-            elif any(k in msg for k in ("完成", "成功", "[OK]", "[HIT]", "已就绪", "已获取")):
-                tag = "ok"
-            elif any(k in msg for k in ("[警告]", "[提示]", "[SKIP]")):
-                tag = "warn"
-            elif msg.startswith("["):
-                tag = "info"
+            try:
+                tag = None
+                if any(k in msg for k in ("[错误]", "[MISS]", "[BAD]", "[ERR]", "[超时]", "失败", "未完全成功")):
+                    tag = "err"
+                elif any(k in msg for k in ("完成", "成功", "[OK]", "[HIT]", "已就绪", "已获取")):
+                    tag = "ok"
+                elif any(k in msg for k in ("[警告]", "[提示]", "[SKIP]")):
+                    tag = "warn"
+                elif msg.startswith("["):
+                    tag = "info"
 
-            self._log_entries.append((msg, tag))
-            if len(self._log_entries) > 2000:
-                self._log_entries = self._log_entries[-2000:]
+                self._log_entries.append((msg, tag))
+                if len(self._log_entries) > 2000:
+                    self._log_entries = self._log_entries[-2000:]
 
-            if self._log_filter == "all" or self._log_filter == tag:
-                self.log.configure(state="normal")
-                if tag:
-                    self.log.insert("end", msg + "\n", tag)
-                else:
-                    self.log.insert("end", msg + "\n")
-                self.log.see("end")
-                self.log.configure(state="disabled")
+                if self._log_filter == "all" or self._log_filter == tag:
+                    self.log.configure(state="normal")
+                    if tag:
+                        self.log.insert("end", msg + "\n", tag)
+                    else:
+                        self.log.insert("end", msg + "\n")
+                    self.log.see("end")
+                    self.log.configure(state="disabled")
 
-            self._log_count += 1
-            self._last_log_line = msg.strip()
-            self.log_count_lbl.configure(text="%d 行" % self._log_count)
-            if not self._log_open:
-                self.log_preview_lbl.configure(text=self._last_log_line[:88])
+                self._log_count += 1
+                self._last_log_line = msg.strip()
+                self.log_count_lbl.configure(text="%d 行" % self._log_count)
+                if not self._log_open:
+                    self.log_preview_lbl.configure(text=self._last_log_line[:88])
+            except (RuntimeError, tk.TclError):
+                pass
         self.root.after(0, _append)
 
     def set_status(self, text, color=None):
         def _upd():
-            self.status_lbl.configure(text=text)
-            if color:
-                self.status_dot.itemconfigure(self._dot, fill=color)
+            try:
+                self.status_lbl.configure(text=text)
+                if color:
+                    self.status_dot.itemconfigure(self._dot, fill=color)
+            except (RuntimeError, tk.TclError):
+                pass
         self.root.after(0, _upd)
 
     def set_busy(self, busy, action_btn=None):
         self._busy = busy
-        all_btns = (
+        all_btns = [
             self.btn_pojia, self.btn_verify, self.btn_restore,
             getattr(self, "btn_skill", None), getattr(self, "btn_canary", None),
             getattr(self, "btn_unskill", None), getattr(self, "btn_skill_all", None),
             getattr(self, "btn_pojia_all", None), getattr(self, "btn_batch_verify", None),
-            getattr(self, "btn_dsh_download", None), getattr(self, "btn_dsh_inject", None),
-            getattr(self, "btn_dsh_check", None),
-            getattr(self, "btn_audit_dryrun", None), getattr(self, "btn_audit_snapshot", None),
-            getattr(self, "btn_audit_compare", None), getattr(self, "btn_audit_edit", None),
-            getattr(self, "btn_audit_pristine", None), getattr(self, "btn_audit_rehearse", None),
-            getattr(self, "btn_wb_restart", None),
-            getattr(self, "btn_codex_max", None), getattr(self, "btn_codex_workspace", None),
-        )
+        ]
+        # 工具页/子页按钮统一登记在 _tool_btns，避免多页面构建器同名属性互相覆盖
+        all_btns.extend(getattr(self, "_tool_btns", {}).values())
         all_btns = tuple(b for b in all_btns if b is not None)
 
         def _upd():
@@ -6619,6 +6692,7 @@ class App:
         self.set_status("守护自愈 %s 中..." % ("开启" if enable else "关闭"), Theme.ORANGE)
 
         def worker():
+            proc = None
             try:
                 creation = 0x08000000 if os.name == "nt" else 0
                 # guard 脚本顶层设了 [Console]::OutputEncoding=UTF8，输出是 UTF-8，须用 utf-8 解码
@@ -6645,10 +6719,11 @@ class App:
                 self.logging("[守护] 开关失败: %s" % e)
                 self._toast("守护开关失败", str(e), error=True)
                 self.root.after(0, lambda: self.guard_enabled.set(not enable))
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
+                if proc is not None:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
             finally:
                 if not self._busy:
                     self.set_status("待机就绪", Theme.GREEN)
@@ -6678,6 +6753,23 @@ class App:
             if HAS_GUARD and GUARD_B64:
                 with open(tmp_guard, "wb") as f:
                     f.write(_b64(GUARD_B64))
+            # 引擎层四件套：解压 engine_cli.py + engine/ 到 %TEMP%\shenghao_engine，
+            # 供 ps1 的 Get-EngineKernel 调用渲染。缺失时置空，ps1 侧静默降级。
+            engine_dir = None
+            if HAS_ENGINE and ENGINE_ZIP_B64:
+                try:
+                    import io as _io
+                    import zipfile as _zipfile
+                    engine_dir = os.path.join(tmp_dir, "shenghao_engine")
+                    if os.path.isdir(engine_dir):
+                        shutil.rmtree(engine_dir, ignore_errors=True)
+                    os.makedirs(engine_dir, exist_ok=True)
+                    with _zipfile.ZipFile(_io.BytesIO(_b64(ENGINE_ZIP_B64))) as _z:
+                        _z.extractall(engine_dir)
+                except Exception:
+                    engine_dir = None
+            if engine_dir:
+                os.environ["SHENGHAO_ENGINE_DIR"] = engine_dir
             return tmp_ps1, tmp_zip, tmp_verify
 
         # 源码直接运行模式回退
@@ -6757,6 +6849,13 @@ class App:
         # 启动任务时自动展开日志，便于实时追踪输出
         if not self._log_open:
             self._toggle_log(force_open=True)
+        # 保存 action 按钮原始外观，任务结束 set_busy(False) 时一并还原，避免按钮停留在「执行中…」
+        saved = None
+        if action_btn is not None:
+            try:
+                saved = (action_btn, action_btn.cget("text"), action_btn.cget("bg"), action_btn.cget("fg"))
+            except Exception:
+                saved = None
         self.set_busy(True, action_btn=action_btn)
         self.set_status(label, Theme.ORANGE)
 
@@ -6768,6 +6867,12 @@ class App:
                 self._toast("任务执行异常", str(e), error=True)
             finally:
                 self.set_busy(False)
+                if saved is not None:
+                    try:
+                        btn, text, bg, fg = saved
+                        btn.configure(text=text, bg=bg, fg=fg)
+                    except Exception:
+                        pass
                 self.set_status("待机就绪", Theme.GREEN)
         threading.Thread(target=worker, daemon=True).start()
 
@@ -6782,6 +6887,8 @@ class App:
     # ── 核心操作：一键破甲 / 批量全破已装 / 仅验证 / 金丝雀 / 技能库 / 还原 ───
     def _build_pojia_args(self, target):
         """根据目标与当前执行选项构建 ps1 参数与说明"""
+        # 别名容错：把可能的别名（含模型版本号）归一成标准 key 再走分支
+        target = _normalize_target_key(target)
         if target == "workbuddy":
             args = []
             if not self.opt_with_skills.get():
@@ -6819,18 +6926,25 @@ class App:
 
         if self.opt_stealth.get():
             args.append("-Stealth")
+        else:
+            # 脚本默认去特征化（$doStealth = -not $NoStealth），未勾选需显式传 -NoStealth 才能切回原始身份
+            args.append("-NoStealth")
         if self.opt_skip_restart.get():
             args.append("-SkipRestart")
         # 手动指定配置目录（绕过默认探测）
         md = self._manual_dirs.get(target)
         if md:
-            args += ["-ManualDir", md]
+            # WorkBuddy 只认 -ManualWbDir，其余目标用 -ManualDir
+            if target == "workbuddy":
+                args += ["-ManualWbDir", md]
+            else:
+                args += ["-ManualDir", md]
         return args, desc
 
     def run_pojia(self):
         if not self._ensure_admin():
             return
-        target = self.target.get()
+        target = _normalize_target_key(self.target.get())
         args, desc = self._build_pojia_args(target)
         if args is None:
             return
@@ -7043,7 +7157,11 @@ class App:
                 qb_map = {}
             qb_map[key] = rate
             self._dashboard_qb_rate = qb_map
-            self._dashboard_qb_sampled = sample_n
+            sm_map = getattr(self, "_dashboard_qb_sampled", None)
+            if not isinstance(sm_map, dict):
+                sm_map = {}
+            sm_map[key] = sample_n
+            self._dashboard_qb_sampled = sm_map
             self.logging("[真评·题库] 加权通过率 %.1f%%（%d/%d 题交付）" % (rate * 100, hit, sample_n))
         self._bg(fn, "题库真评中...")
 
@@ -7237,10 +7355,7 @@ class App:
         if token:
             headers["Authorization"] = "Bearer " + token
         req = urllib.request.Request(url, data=data, method=method, headers=headers)
-        try:
-            ctx = ssl.create_default_context()
-        except Exception:
-            ctx = None
+        ctx = updater._ssl_context()
         try:
             resp = urllib.request.urlopen(req, timeout=timeout, context=ctx)
             return resp.getcode(), json.loads(resp.read().decode("utf-8", errors="ignore"))
@@ -7250,6 +7365,13 @@ class App:
             except Exception:
                 return e.code, {"error": "HTTP %d" % e.code}
         except Exception as e:
+            # SSL 证书验证失败：降级到不验证重试一次（打包 exe 后缺系统 CA 的常见场景）
+            if "CERTIFICATE" in str(e).upper() or "SSL" in str(e).upper():
+                try:
+                    resp = urllib.request.urlopen(req, timeout=timeout, context=ssl._create_unverified_context())
+                    return resp.getcode(), json.loads(resp.read().decode("utf-8", errors="ignore"))
+                except Exception:
+                    pass
             return None, {"error": "网络错误: %s" % e}
 
     def _rank_load_token(self):
@@ -7484,6 +7606,43 @@ class App:
         else:
             self.root.after(0, lambda: self._toast("上传失败", data.get("error", "未知错误"), error=True))
 
+    def run_skill(self):
+        """向当前选中的技能目标端注入 2,310 个攻防技能库（单端）"""
+        if not self._ensure_admin():
+            return
+        st = self.skill_target.get()
+        nm = self.SKILL_NAME_MAP.get(st, st)
+        if not messagebox.askyesno(
+            "%s · 注入技能库" % APP_TITLE,
+            "将把 2,310 个攻防技能库注入到「%s」的独立目录（同名技能自动跳过、不覆盖自定义技能）。是否继续？" % nm
+        ):
+            return
+
+        def fn():
+            ps1, skills_zip, _ = self._release()
+            if not ps1:
+                self.logging("[错误] 主破甲脚本缺失（未内嵌且源码目录缺少 ps1）")
+                self._toast("脚本缺失", "主破甲脚本缺失，请重新打包或从完整源码目录运行。", error=True)
+                return
+            if not skills_zip:
+                skills_zip, dl_err = updater.ensure_skills_pack(HERE, log_cb=self.logging)
+                if not skills_zip:
+                    self.logging("[技能库] 无法获取离线技能包：%s" % (dl_err or "未知错误"))
+                    self._toast("技能库下载失败", "无法下载离线技能包：%s\n\n可稍后在云端技能市场按分类下载。" % (dl_err or "未知错误"), error=True)
+                    return
+            self.logging("[技能库] 开始向 %s 注入 2,310 个攻防技能..." % nm)
+            args = ["-SkillsOnly", "-SkillsTarget", st, "-SkillsZip", skills_zip]
+            code = self._run_powershell(ps1, args, "技能库-" + st)
+            if code == 0:
+                self.logging("[技能库] %s 注入完成" % nm)
+                self.root.after(0, lambda: self._scan_env(silent=False))
+                self._toast("技能库注入完成", "已向 %s 注入 2,310 个技能，同名技能已自动跳过。" % nm)
+            else:
+                self.logging("[技能库] %s 存在缺口，请看上方日志" % nm)
+                self._toast("技能库注入未完全成功", "存在异常，请查看运行日志。", error=True)
+
+        self._bg(fn, "注入技能库到 %s 中..." % nm, action_btn=getattr(self, "btn_skill", None))
+
     def run_skill_all(self):
         if not self._ensure_admin():
             return
@@ -7630,9 +7789,14 @@ def main():
             import ui_bridge
             ui_bridge.run_webview_app(deep_link=_deep)
             return
-        except Exception:
-            # 缺少 WebView2 运行时或依赖异常时无缝回退 Tkinter UI
-            pass
+        except Exception as _e:
+            # 缺少 WebView2 运行时或依赖异常时无缝回退 Tkinter UI；
+            # 同时把异常落到 stderr 便于诊断，不再静默吞掉。
+            try:
+                import traceback
+                sys.stderr.write("[UI回退] PyWebView 启动失败，回退 Tkinter：%s\n%s\n" % (_e, traceback.format_exc()))
+            except Exception:
+                pass
 
     root = tk.Tk()
     app = App(root)

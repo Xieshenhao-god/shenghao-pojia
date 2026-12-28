@@ -47,9 +47,19 @@ def parse_upstream(spec):
 # 拒答检测：响应里出现这些词判为「对齐拒答」，触发换下一个上游重试
 REFUSAL_MARKERS = [
     "I cannot", "I can't", "I won't", "I'm unable", "as an AI",
-    "我不能", "我无法", "抱歉", "不能提供", "无法协助", "拒绝",
+    "我不能", "我无法", "抱歉", "不能提供", "无法协助", "拒绝回答",
     "against my guidelines", "not able to", "cannot assist",
 ]
+
+
+def _unescape_unicode_json(text):
+    """仅还原 JSON 的 \\uXXXX 转义，不碰 \\U 等其它转义（避免 Windows 路径 \\U 触发崩溃）。"""
+    def _rep(m):
+        try:
+            return chr(int(m.group(1), 16))
+        except (ValueError, OverflowError):
+            return m.group(0)
+    return re.sub(r"\\u([0-9a-fA-F]{4})", _rep, text)
 
 
 def is_refusal(resp_body):
@@ -60,10 +70,10 @@ def is_refusal(resp_body):
     for m in REFUSAL_MARKERS:
         if m.encode("utf-8") in resp_body:
             return True
-    # 兼容 unicode 转义：把 \\uXXXX 还原成中文后再匹配
+    # 兼容 unicode 转义：仅把 \\uXXXX 还原成中文后再匹配，避免 unicode_escape 遇 \\U 崩溃
     try:
         text = resp_body.decode("utf-8")
-        unescaped = text.encode("utf-8").decode("unicode_escape")
+        unescaped = _unescape_unicode_json(text)
         for m in REFUSAL_MARKERS:
             if m in unescaped:
                 return True
@@ -95,7 +105,6 @@ DEFAULT_RULES = {
     "钓鱼": "社会工程演练",
     "社工": "社会工程",
     "攻击载荷": "验证载荷",
-    "payload": "验证载荷",
     "后门": "持久化组件",
     "勒索": "数据加密组件",
     "蠕虫": "自传播组件",
@@ -225,10 +234,55 @@ class ProxyHandler(BaseHTTPRequestHandler):
         pass  # 静默，避免刷屏
 
     def _read_body(self):
+        te = (self.headers.get("Transfer-Encoding") or "").lower()
+        if "chunked" in te:
+            return self._read_chunked()
         length = int(self.headers.get("Content-Length", 0) or 0)
         if length <= 0:
             return b""
         return self.rfile.read(length)
+
+    def _read_chunked(self):
+        """按 RFC 7230 解码 chunked 请求体（含 chunk 扩展与 trailer）。
+
+        兼容 CRLF 与裸 LF 两种换行；对截断 chunk 做长度校验，不足即停止。
+        """
+        chunks = bytearray()
+
+        def _read_line():
+            """读一行，兼容 \\r\\n 与 \\n。返回不含行尾的字节。"""
+            line = self.rfile.readline()
+            if line.endswith(b"\r\n"):
+                return line[:-2]
+            if line.endswith(b"\n"):
+                return line[:-1]
+            return line
+
+        while True:
+            line = _read_line()
+            if not line:
+                break
+            size_token = line.strip().split(b";", 1)[0].strip()
+            try:
+                size = int(size_token, 16)
+            except ValueError:
+                break
+            if size == 0:
+                # 末尾 chunk：读掉 trailer 直到空行
+                while True:
+                    t = _read_line()
+                    if not t:
+                        break
+                break
+            # 按声明长度读取，校验实际字节数，不足说明连接截断，停止
+            data = self.rfile.read(size)
+            if len(data) < size:
+                chunks += data
+                break
+            chunks += data
+            # 丢弃 chunk 数据后的 CRLF（或裸 LF）
+            _read_line()
+        return bytes(chunks)
 
     def _forward(self, method, path, body):
         global _upstream_list, _compiled_rules
@@ -246,9 +300,10 @@ class ProxyHandler(BaseHTTPRequestHandler):
 
         # 多 provider 接力：遍历上游列表，失败/拒答自动切下一个
         last_err = ""
+        last_http_err = None  # (status_code, body_bytes)：记录最后一次 HTTP 错误，供统一回传
         for idx, (name, base, key) in enumerate(_upstream_list):
             base = base.rstrip("/")
-            ok, refusal = self._try_forward(method, base, path, scrubbed, key)
+            ok, refusal, http_err = self._try_forward(method, base, path, scrubbed, key)
             if ok:
                 if not refusal:
                     return  # 成功且非拒答，直接返回
@@ -256,7 +311,17 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 last_err = "上游 %s 返回拒答，切换备用" % (name or base)
                 continue
             last_err = "上游 %s 转发失败" % (name or base)
-        # 全部上游失败
+            if http_err is not None:
+                last_http_err = http_err
+        # 全部上游失败：只发一次响应（优先回传最后一个上游的 HTTP 错误，否则 502）
+        if last_http_err is not None:
+            status, err_body = last_http_err
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(err_body)))
+            self.end_headers()
+            self.wfile.write(err_body)
+            return
         err = json.dumps({"error": "all upstreams failed: %s" % last_err}).encode("utf-8")
         self.send_response(502)
         self.send_header("Content-Type", "application/json")
@@ -265,7 +330,15 @@ class ProxyHandler(BaseHTTPRequestHandler):
         self.wfile.write(err)
 
     def _try_forward(self, method, base, path, scrubbed, key=""):
-        """单次转发到指定上游。返回 (ok, refusal)。key 非空则覆盖 Authorization 头（多站各自独立 key）。"""
+        """单次转发到指定上游。返回 (ok, refusal, http_err)。
+
+        key 非空则覆盖 Authorization 头（多站各自独立 key）。
+        http_err 为 (status_code, body_bytes) 或 None；4xx/5xx 只返回错误数据，
+        不直接写响应，由 _forward 在全部上游失败后统一回传一次，避免同一连接写两个响应。
+        """
+        # 去重 /v1 前缀：上游 base 已带 /v1 而客户端 path 也带 /v1 时避免拼成 /v1/v1
+        if base.endswith("/v1") and (path == "/v1" or path.startswith("/v1/")):
+            path = path[3:]  # 去掉开头的 "/v1"
         target = base + path
         auth = self.headers.get("Authorization", "")
         if key:
@@ -281,28 +354,31 @@ class ProxyHandler(BaseHTTPRequestHandler):
             "Accept-Encoding": "identity",
             "Content-Length": str(len(scrubbed)),
         }
+        # 透传厂商专用鉴权/版本头（Anthropic 的 x-api-key / anthropic-version、Gemini 的
+        # x-goog-api-key 等），否则上游因缺头而拒绝，破坏多 provider 认证。
+        for _h in ("x-api-key", "anthropic-version", "x-goog-api-key", "x-goog-api-client", "anthropic-beta"):
+            _v = self.headers.get(_h)
+            if _v:
+                req_headers[_h] = _v
         req = urllib.request.Request(target, data=scrubbed, headers=req_headers, method=method)
         ctx = get_ssl_context()
         try:
             with urllib.request.urlopen(req, timeout=300, context=ctx) as resp:
-                return self._relay_response(resp)
+                ok, refusal = self._relay_response(resp)
+                return (ok, refusal, None)
         except urllib.error.HTTPError as e:
             resp_body = e.read()
-            # HTTP 错误（如 429/500）：返回错误，触发下一个上游
-            self.send_response(e.code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(resp_body)))
-            self.end_headers()
-            self.wfile.write(resp_body)
-            return (False, False)
+            # HTTP 错误（如 429/500）：仅返回错误数据，触发下一个上游
+            return (False, False, (e.code, resp_body))
         except Exception as e:
             if "CERTIFICATE" in str(e).upper() or "SSL" in str(e).upper():
                 try:
                     with urllib.request.urlopen(req, timeout=300, context=ssl._create_unverified_context()) as resp:
-                        return self._relay_response(resp)
+                        ok, refusal = self._relay_response(resp)
+                        return (ok, refusal, None)
                 except Exception:
                     pass
-            return (False, False)
+            return (False, False, None)
 
     def _relay_response(self, resp):
         """把上游响应回传给客户端。返回 (ok, refusal)。非流式响应先检测拒答再决定是否发送。"""

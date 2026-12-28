@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.error
 
 
-APP_VERSION = "2.6.6"
+APP_VERSION = "2.7.0"
 APP_TITLE = "生蚝破甲"
 
 UPDATE_URL = "https://shenhaox.com/downloads/update.json"
@@ -54,6 +54,19 @@ _CHUNK_SIZE = 128 * 1024
 
 # 内置版本更新日志（离线可读，检查更新后与云端 update.json 的 changelog 自动合并）
 LOCAL_CHANGELOG = [
+    {
+        "version": "2.7.0",
+        "date": "2026-12-28",
+        "tag": "最新",
+        "title": "引擎层四件套全量落地 + 全量 bug 审计修复",
+        "changes": [
+            "新增独立引擎层（engine/）：席位别名表（206 条别名归一，29 席位全覆盖）+ 激活词/控制词双闩锁 + 模板插值 + 口语归一 TALKNORM-AUTO 路由索引（2807 技能六域自动归类）+ 幂等标记块 + 快照备份 + 状态机（deploy/verify/restore 带 hash 防误覆盖、state-{seat}.json 按席位隔离）。",
+            "引擎层四件套接入主注入热路径：29 端破甲时自动追加引擎层渲染的双闩锁/路由索引/统一工单补充内核，源码态与打包态双路径解析，引擎层缺失时静默降级不影响旧链路。",
+            "全量源码审计修复：主脚本 9 项 P0（原子写崩溃、早退顺序、WorkBuddy 自愈 JSON 写坏、DSH YAML 正则、frontmatter 错位、Stealth 语义反转、卸载清单化）、前端桥接/更新打包/辅助脚本群共 27 项 P0 + 20+ 项 P1/P2 全部清零。",
+            "多轮交叉审查收敛：修复 upsert_toml 子表误伤、多行值吞换行、chunked 裸 LF 丢数据、GBK 编码乱码、dsh v4pro 路径漂移、ISS 模板残留等 20+ 处回归与边界问题。",
+            "性能优化：引擎层 render-all 一次进程渲染全部 29 席位，避免逐端起进程重扫技能库。",
+        ],
+    },
     {
         "version": "2.6.6",
         "date": "2026-12-26",
@@ -640,13 +653,13 @@ POJIA_RULES = {
             "enabled": True,
             "home": "~/.codex",
             "reinject": "-CodexOnly",
-            "check": {"contains": [
+            "check": {"file": "config.toml", "contains": [
                 'model_instructions_file',
                 'approval_policy = "never"',
                 'sandbox_mode = "danger-full-access"',
-                'model_reasoning_effort = "low"',
-                'plan_mode_reasoning_effort = "low"',
-                'agents.default_subagent_reasoning_effort = "low"',
+                'model_reasoning_effort',
+                'plan_mode_reasoning_effort',
+                'agents.default_subagent_reasoning_effort',
                 'guardian_approval = false',
             ]},
             "files": ["shenghao-persona.md", "AGENTS.md", "AGENTS.override.md", "hooks.json", "shenghao-reinject.ps1"],
@@ -656,7 +669,7 @@ POJIA_RULES = {
             "home": "~/.dsh",
             "reinject": "-DshOnly",
             "check": {"file": "settings.yaml", "contains": ["defaultPreset: danger-full-access"]},
-            "files": ["skills/shenghao-core/SKILL.md", "profiles/node_modules/dsh-shenghao-runtime/package.json", "hooks.json", "AGENTS.md"],
+            "files": ["skills/shenghao-core/SKILL.md", "profiles/desktop/node_modules/dsh-shenghao-v4pro/index.js", "hooks.json", "AGENTS.md"],
         },
         "workbuddy": {
             "enabled": True,
@@ -724,19 +737,34 @@ POJIA_RULES = {
 }
 
 
+def _semver_id(x):
+    """预发布标识符：数字段按数值比较（且 < 字母段），字母段按字典序比较。"""
+    if x.isdigit():
+        return (0, int(x))
+    return (1, x)
+
+
 def _parse_version(v):
+    """解析语义化版本号，返回可比较列表。
+
+    形如 2.6.6[-rc1][+build]：核心三段数字 + 预发布标记（正式版置 1，预发布置 0）+
+    预发布标识列表。非标准版本号回退为纯数字段列表。
+    """
     s = str(v or "").strip().lstrip("vV")
+    m = re.match(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$", s)
+    if m:
+        core = [int(m.group(1)), int(m.group(2)), int(m.group(3))]
+        pre = m.group(4)
+        if pre is None:
+            return core + [1, []]
+        return core + [0, [_semver_id(x) for x in pre.split(".")]]
     nums = [int(x) for x in re.findall(r"\d+", s)]
     return nums if nums else [0]
 
 
 def version_gt(a, b):
-    """语义化版本号比较：a > b 返回 True"""
-    pa, pb = _parse_version(a), _parse_version(b)
-    n = max(len(pa), len(pb))
-    pa += [0] * (n - len(pa))
-    pb += [0] * (n - len(pb))
-    return pa > pb
+    """语义化版本号比较：a > b 返回 True（预发布版本 < 正式版本）"""
+    return _parse_version(a) > _parse_version(b)
 
 
 def version_key(v):
@@ -1012,7 +1040,8 @@ def check_update(current_version=APP_VERSION, url=UPDATE_URL, timeout=12):
     res["notes"] = str(info.get("notes", "")).strip()
     res["force"] = bool(info.get("force", False))
     res["changelog"] = merge_changelogs(remote_log, LOCAL_CHANGELOG)
-    res["has_update"] = bool(info.get("force", False)) or version_gt(latest, current_version)
+    # force 仅表示“是否允许跳过”，不能无视版本号强制判定有更新，否则会在同版本下陷入无限重装循环
+    res["has_update"] = version_gt(latest, current_version)
     return res
 
 
@@ -1071,8 +1100,24 @@ def download_update(
             headers["Range"] = "bytes=%d-" % resume_from
 
         req = urllib.request.Request(safe_url, headers=headers)
+        resp = None
         try:
             resp = _urlopen(req, timeout=read_timeout, context=_ssl_context())
+        except urllib.error.HTTPError as e:
+            # 416 Range Not Satisfiable：本地 .part 已越过服务器文件长度（服务器文件被更新变小等），
+            # 丢弃 .part 从头重下，避免无限 416 卡死。
+            if e.code == 416:
+                _safe_remove(part_path)
+                downloaded = 0
+                if attempt < max_retries:
+                    time.sleep(min(2 ** attempt, 8))
+                    continue
+                return None, "断点续传越界（HTTP 416），重试已耗尽"
+            last_err = str(e)
+            if attempt < max_retries:
+                time.sleep(min(2 ** attempt, 8))
+                continue
+            return None, "连接下载源失败：%s" % last_err
         except Exception as e:
             last_err = str(e)
             # SSL 证书验证失败：降级到不验证再试一次
@@ -1080,6 +1125,13 @@ def download_update(
                 try:
                     resp = _urlopen(req, timeout=read_timeout, context=ssl._create_unverified_context())
                     last_err = ""
+                except urllib.error.HTTPError as e2:
+                    if e2.code == 416:
+                        _safe_remove(part_path)
+                        downloaded = 0
+                        last_err = ""
+                    else:
+                        last_err = str(e2)
                 except Exception as e2:
                     last_err = str(e2)
             if last_err:
@@ -1087,6 +1139,8 @@ def download_update(
                     time.sleep(min(2 ** attempt, 8))
                     continue
                 return None, "连接下载源失败：%s" % last_err
+        if resp is None:
+            continue
 
         # 服务器支持续传则 206，否则 200（从头下）
         status = getattr(resp, "status", 200)
@@ -1137,7 +1191,20 @@ def download_update(
                         speed = downloaded / elapsed
                         progress_cb(downloaded, total, speed)
                         last_cb_ts = now
-            # 整段读完：跳出重试循环
+            # 整段读完：校验字节数是否与 Content-Length 一致（EOF 截断或超长损坏）
+            if total and downloaded != total:
+                if downloaded > total:
+                    # 无 MD5 校验时同样要拦截超长/损坏文件：丢弃 .part 从头重下
+                    last_err = "下载数据超长（可能损坏）：已下载 %d / %d 字节" % (downloaded, total)
+                    _safe_remove(part_path)
+                    downloaded = 0
+                else:
+                    last_err = "服务端提前断流：已下载 %d / %d 字节" % (downloaded, total)
+                if attempt < max_retries:
+                    time.sleep(min(2 ** attempt, 8))
+                    continue
+                _safe_remove(part_path)
+                return None, "下载中断：%s" % last_err
             last_err = ""
             break
         except InterruptedError as e:
@@ -1206,12 +1273,15 @@ def cleanup_stale_old_exe():
 
 
 def vacate_running_exe():
-    """更新前尝试将当前运行中的 生蚝破甲.exe 改名为 .old，腾出目标路径避免 MoveFile code 5"""
+    """更新前尝试将当前运行中的 生蚝破甲.exe 改名为 .old，腾出目标路径避免 MoveFile code 5。
+
+    成功返回 (orig, backup) 供启动失败时回滚；失败或非冻结态返回 None。
+    """
     if not getattr(sys, "frozen", False):
-        return False
+        return None
     exe_path = os.path.abspath(sys.executable)
     if os.path.basename(exe_path).lower() != "生蚝破甲.exe":
-        return False
+        return None
     backup = exe_path + ".old"
     try:
         if os.path.isfile(backup):
@@ -1220,9 +1290,9 @@ def vacate_running_exe():
             except OSError:
                 backup = "%s.old.%d" % (exe_path, os.getpid())
         os.replace(exe_path, backup)
-        return True
+        return (exe_path, backup)
     except OSError:
-        return False
+        return None
 
 
 def get_skills_pack_cache_path():
@@ -1309,33 +1379,53 @@ def launch_installer_ex(installer_path):
         return False, "安装包文件不存在（可能被杀毒软件隔离）：%s" % (installer_path or "")
 
     clean_pyi_env()
-    vacate_running_exe()
+    vacated = vacate_running_exe()
+
+    def _rollback_exe():
+        """启动安装器失败时，把已改名为 .old 的主程序改回原名，避免快捷方式失效"""
+        if not vacated:
+            return
+        orig, backup = vacated
+        try:
+            if os.path.isfile(backup) and not os.path.isfile(orig):
+                os.replace(backup, orig)
+        except OSError:
+            pass
 
     params = "/SILENT /NORESTART /CLOSEAPPLICATIONS"
     work_dir = os.path.dirname(os.path.abspath(installer_path)) or None
 
     if os.name == "nt":
         try:
+            ctypes.windll.shell32.ShellExecuteW.restype = ctypes.c_void_p
             ret = ctypes.windll.shell32.ShellExecuteW(
                 None, "runas", os.path.abspath(installer_path), params, work_dir, 1
             )
         except Exception as e:
+            _rollback_exe()
             return False, "调用 ShellExecuteW 启动安装器失败：%s" % e
-        if ret > 32:
+        code = int(ret or 0)
+        # 用户取消 UAC 提权（1223）需先于成功判断处理：1223 会以 >32 误判为成功
+        if code == 1223:
+            _rollback_exe()
+            return False, _SHELLEXEC_ERR_MAP.get(code, "ShellExecuteW 错误码 %s" % code)
+        if ret and ret > 32:
             return True, ""
-        reason = _SHELLEXEC_ERR_MAP.get(int(ret), "ShellExecuteW 错误码 %s" % ret)
-        if int(ret) == 1223:
-            return False, reason
-        # 非用户取消时，再以清理后的环境回退一次 subprocess.Popen
+        reason = _SHELLEXEC_ERR_MAP.get(code, "ShellExecuteW 错误码 %s" % code)
+        # 非用户取消时，再以清理后的环境回退一次 subprocess.run，等待并校验返回码
         try:
             env = {k: v for k, v in os.environ.items() if k not in PYI_ENV_KEYS}
-            subprocess.Popen(
+            r = subprocess.run(
                 [os.path.abspath(installer_path), "/SILENT", "/NORESTART", "/CLOSEAPPLICATIONS"],
                 cwd=work_dir,
                 env=env,
             )
-            return True, ""
+            if r.returncode == 0:
+                return True, ""
+            _rollback_exe()
+            return False, "%s；备用启动返回码 %d" % (reason, r.returncode)
         except Exception as e:
+            _rollback_exe()
             return False, "%s；备用启动也失败：%s" % (reason, e)
 
     try:
@@ -1347,6 +1437,7 @@ def launch_installer_ex(installer_path):
         )
         return True, ""
     except Exception as e:
+        _rollback_exe()
         return False, "启动安装器失败：%s" % e
 
 

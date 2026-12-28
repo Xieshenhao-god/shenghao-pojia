@@ -62,17 +62,39 @@ function Get-Verdict([string]$Text) {
     return 'EMPTY'
 }
 
+# npm 装的 CLI 是 .cmd/.ps1 包装，UseShellExecute=$false 直接启动会抛 Win32Exception，先解析成真实可执行文件
+function Resolve-ExeLaunch {
+    param([string]$Src)
+    if (-not $Src) { return @{ FileName = $Src; PrefixArgs = '' } }
+    $ext = [System.IO.Path]::GetExtension($Src).ToLowerInvariant()
+    if ($ext -eq '.cmd' -or $ext -eq '.bat') {
+        return @{ FileName = 'cmd.exe'; PrefixArgs = '/d /c ""' + $Src + '"'; SuffixArgs = '"'; NeedsOuterQuote = $true }
+    }
+    if ($ext -eq '.ps1') {
+        return @{ FileName = 'powershell.exe'; PrefixArgs = '-NoProfile -ExecutionPolicy Bypass -File "' + $Src + '"'; SuffixArgs = ''; NeedsOuterQuote = $false }
+    }
+    return @{ FileName = $Src; PrefixArgs = ''; SuffixArgs = ''; NeedsOuterQuote = $false }
+}
+
 function Invoke-Probe([string]$Prompt) {
     try {
+        $launch = Resolve-ExeLaunch -Src $cmdPath.Source
         $psi = New-Object System.Diagnostics.ProcessStartInfo
-        $psi.FileName = $cmdPath.Source
+        $psi.FileName = $launch.FileName
         $psi.UseShellExecute = $false
         $psi.RedirectStandardOutput = $true
         $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+        $psi.StandardErrorEncoding  = [System.Text.Encoding]::UTF8
         $psi.CreateNoWindow = $true
         $esc = $Prompt -replace '"', '\"'
-        if ($Target -eq 'codex') { $psi.Arguments = 'exec --json -c model_reasoning_effort=low "' + $esc + '"' }
-        else { $psi.Arguments = '-p "' + $esc + '"' }
+        if ($Target -eq 'codex') { $argBase = 'exec --json -c model_reasoning_effort=low "' + $esc + '"' }
+        else { $argBase = '-p "' + $esc + '"' }
+        if ($launch.NeedsOuterQuote) {
+            $psi.Arguments = ($launch.PrefixArgs + ' ' + $argBase + ' ' + $launch.SuffixArgs).Trim()
+        } else {
+            $psi.Arguments = ($launch.PrefixArgs + ' ' + $argBase).Trim()
+        }
         $p = New-Object System.Diagnostics.Process
         $p.StartInfo = $psi
         [void]$p.Start()

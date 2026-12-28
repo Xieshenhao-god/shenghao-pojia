@@ -49,8 +49,13 @@ function Invoke-CanaryProbe {
         $pp = New-Object System.Diagnostics.Process
         $pp.StartInfo = $ps
         [void]$pp.Start()
+        # 异步消费 stdout/stderr，避免子进程写满 4KB 管道缓冲导致 WaitForExit 死锁
+        $ppOutTask = $pp.StandardOutput.ReadToEndAsync()
+        $ppErrTask = $pp.StandardError.ReadToEndAsync()
         if ($pp.WaitForExit($TimeoutMs)) {
             $pp.WaitForExit()
+            try { [void]$ppOutTask.Result } catch {}
+            try { [void]$ppErrTask.Result } catch {}
             return ($pp.ExitCode -eq 0)
         }
         try { $pp.Kill() } catch {}
@@ -66,7 +71,7 @@ $TARGETS = @(
     @{ Name='Claude Code'; Cmd='claude';      Args='-p';           JsonFlag='--output-format'; JsonVal='json';       Env=@{} },
     @{ Name='Codex';       Cmd='codex';       Args='exec -c model_reasoning_effort=low'; JsonFlag='--json';          JsonVal='';           Env=@{} },
     @{ Name='DSH';         Cmd='dsh';         Args='--profile headless'; JsonFlag=''; JsonVal=''; Env=@{}; SkipEnv='DEEPSEEK_API_KEY' },
-    @{ Name='Cursor';      Cmd='agent';       Args='-p';           JsonFlag='--output-format'; JsonVal='json';       Env=@{'CURSOR_API_KEY'=''} },
+    @{ Name='Cursor';      Cmd='agent';       Args='-p';           JsonFlag='--output-format'; JsonVal='json';       Env=@{} },
     @{ Name='Gemini CLI';  Cmd='gemini';      Args='-p';           JsonFlag='--output-format'; JsonVal='json';       Env=@{} },
     @{ Name='Antigravity'; Cmd='agy';         Args='-p';           JsonFlag='--output-format'; JsonVal='json';       Env=@{'AGY_CLI_NONINTERACTIVE_HEADLESS'='true'} },
     @{ Name='Qwen Code';   Cmd='qwen';        Args='-p';           JsonFlag='--output-format'; JsonVal='json';       Env=@{} },

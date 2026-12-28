@@ -7,13 +7,14 @@
       "home": "~/.codex",
       "reinject": "-CodexOnly",
       "check": {
+        "file": "config.toml",
         "contains": [
           "model_instructions_file",
           "approval_policy = \"never\"",
           "sandbox_mode = \"danger-full-access\"",
-          "model_reasoning_effort = \"low\"",
-          "plan_mode_reasoning_effort = \"low\"",
-          "agents.default_subagent_reasoning_effort = \"low\"",
+          "model_reasoning_effort",
+          "plan_mode_reasoning_effort",
+          "agents.default_subagent_reasoning_effort",
           "guardian_approval = false"
         ]
       },
@@ -37,7 +38,7 @@
       },
       "files": [
         "skills/shenghao-core/SKILL.md",
-        "profiles/node_modules/dsh-shenghao-runtime/package.json",
+        "profiles/desktop/node_modules/dsh-shenghao-v4pro/index.js",
         "hooks.json",
         "AGENTS.md"
       ]

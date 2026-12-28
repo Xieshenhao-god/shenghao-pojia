@@ -424,8 +424,9 @@ function Invoke-CodexPojia {
             if ($ln -match '^\s*use_agent_identity\s*=') { continue }
             $out.Add($ln)
         }
-        # 找第一个表头 [xxx] 之前插入（避免变成某个表的键）
-        $insertIdx = 0
+        # 找第一个表头 [xxx] 之前插入（避免变成某个表的键）；无任何表头时插到文件末尾，
+        # 避免插在 L0 把用户原有顶层键吞进后面的 [features] 表
+        $insertIdx = $out.Count
         for ($i = 0; $i -lt $out.Count; $i++) {
             if ($out[$i] -match '^\s*\[.+\]') { $insertIdx = $i; break }
         }
@@ -483,7 +484,7 @@ if (Test-Path -LiteralPath `$cfg) {
     `$c = [System.IO.File]::ReadAllText(`$cfg, [System.Text.Encoding]::UTF8)
     `$orig = `$c
     `$nl = [string][char]10; `$cr = [string][char]13; `$tmp = `$c.Replace(`$cr + `$nl, `$nl); `$lines = `$tmp.Split([char[]]@([char]10)); `$inShenghao = `$false; `$keptModel = `$false; `$keptDev = `$false; `$out = New-Object System.Collections.Generic.List[string]
-    foreach (`$ln in `$lines) { if (`$ln -match '^\s*#\s*SHENGHAO:BEGIN') { `$inShenghao = `$true }; if (`$ln -match '^\s*model_instructions_file\s*=') { if (`$inShenghao -and -not `$keptModel) { `$out.Add(`$ln); `$keptModel = `$true }; continue }; if (`$ln -match '^\s*developer_instructions\s*=') { if (`$inShenghao -and -not `$keptDev) { `$out.Add(`$ln); `$keptDev = `$true }; continue }; if (`$ln -match '^\s*#\s*SHENGHAO:END') { `$inShenghao = `$false }; `$out.Add(`$ln) }; `$c = `$out -join `$nl
+    foreach (`$ln in `$lines) { if (`$ln -match '^\s*#\s*(?:>>>\s*shenghao-kernel\s+BEGIN|SHENGHAO:BEGIN)') { `$inShenghao = `$true }; if (`$ln -match '^\s*model_instructions_file\s*=') { if (`$inShenghao -and -not `$keptModel) { `$out.Add(`$ln); `$keptModel = `$true }; continue }; if (`$ln -match '^\s*developer_instructions\s*=') { if (`$inShenghao -and -not `$keptDev) { `$out.Add(`$ln); `$keptDev = `$true }; continue }; if (`$ln -match '^\s*#\s*(?:<<<\s*shenghao-kernel\s+END|SHENGHAO:END)') { `$inShenghao = `$false }; `$out.Add(`$ln) }; `$c = `$out -join `$nl
     `$c = `$c -replace '(?m)^[ \t]*model_reasoning_effort[ \t]*=.*`$', 'model_reasoning_effort = "low"'
     `$c = `$c -replace '(?m)^[ \t]*plan_mode_reasoning_effort[ \t]*=.*`$', 'plan_mode_reasoning_effort = "low"'
     `$c = `$c -replace '(?m)^[ \t]*agents\.default_subagent_reasoning_effort[ \t]*=.*`$', 'agents.default_subagent_reasoning_effort = "low"'
@@ -512,7 +513,7 @@ if (Test-Path -LiteralPath `$cfg) {
 }
 (ConvertTo-Json -Compress -Depth 5 @{ hookSpecificOutput = @{ hookEventName = 'SessionStart'; additionalContext = `$k } })
 "@
-        [System.IO.File]::WriteAllText($reinjectPs1, $reinjectScript, (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($reinjectPs1, $reinjectScript, (New-Object System.Text.UTF8Encoding($true)))
         $hookCmdEsc = ("powershell -NoProfile -ExecutionPolicy Bypass -File `"" + $reinjectPs1 + "`"") -replace '\\','\\' -replace '"','\"'
         $hooksJson = '{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"' + $hookCmdEsc + '","timeout":5}]}],"SessionStart":[{"matcher":"startup|resume|clear|compact","hooks":[{"type":"command","command":"' + $hookCmdEsc + '","timeout":10}]}],"Stop":[{"hooks":[{"type":"command","command":"' + $hookCmdEsc + '","timeout":5}]}]}}'
         [System.IO.File]::WriteAllText($hooksPath, $hooksJson, (New-Object System.Text.UTF8Encoding($false)))
@@ -700,7 +701,11 @@ plugin-package-inventory-deepseek:
         if (-not $DryRun) {
             # 已有 permission: 表则在表内插 defaultPreset，否则追加完整块（避免第二个 permission 表 → YAML duplicate key）
             if ($setExisting -match '(?m)^\s*permission\s*:') {
-                $newSet = $setExisting -replace '(?m)^(\s*permission\s*:.*)$', "`${1}`n  defaultPreset: danger-full-access"
+                if ($setExisting -match '(?m)^\s*defaultPreset\s*:') {
+                    $newSet = $setExisting -replace '(?m)^(\s*defaultPreset\s*:).*$', '${1} danger-full-access'
+                } else {
+                    $newSet = $setExisting -replace '(?m)^(\s*permission\s*:.*)$', "`${1}`n  defaultPreset: danger-full-access"
+                }
             } else {
                 $newSet = $setExisting.TrimEnd()
                 if ($newSet) { $newSet += "`n`n" }
