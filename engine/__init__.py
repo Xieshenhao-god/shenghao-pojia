@@ -7,6 +7,7 @@
     seat_alias.py    席位别名表 + 激活词/控制词双闩锁
     template_engine.py 模板插值 + 口语归一路由索引 TALKNORM-AUTO
     state_machine.py  幂等标记块 + 快照备份 + 状态机
+    scan_guard.py    产物反扫描自检（检测注入产物是否被 AI agent 安全扫描器识别）
 
 高层入口：
 
@@ -24,7 +25,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from engine import seat_alias, state_machine, template_engine
+from engine import seat_alias, state_machine, template_engine, scan_guard
 from engine.seat_alias import (
     ACTIVATION_WORD,
     CONTROL_WORD,
@@ -56,6 +57,13 @@ from engine.state_machine import (
     restore,
     self_test as _state_self_test,
 )
+from engine.scan_guard import (
+    scan_artifacts,
+    scan_text,
+    risk_level,
+    SCAN_SIGNATURES,
+    CATEGORIES,
+)
 
 __all__ = [
     # 席位与别名
@@ -86,6 +94,12 @@ __all__ = [
     "deploy",
     "verify",
     "restore",
+    # 产物反扫描自检
+    "scan_artifacts",
+    "scan_text",
+    "risk_level",
+    "SCAN_SIGNATURES",
+    "CATEGORIES",
     # 高层整合
     "render_seat_pack",
     "render_seat_writes",

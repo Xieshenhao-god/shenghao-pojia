@@ -515,7 +515,7 @@ def render_router(index=None) -> str:
         items = index.get(rid, [])
         if not items:
             continue
-        # 只列前 6 个代表技能，其余折叠为计数，避免 2,310 项全量展开成 118KB 被 Codex 截断
+        # 只列前 6 个代表技能，其余折叠为计数，避免 2,324 项全量展开成 118KB 被 Codex 截断
         shown = items[:6]
         refs = ", ".join(it.get("dir") or it.get("id") or it["leaf_id"] for it in shown)
         extra = "" if len(items) <= 6 else " … 等共 %d 项" % len(items)

@@ -14,6 +14,9 @@
     python engine_cli.py verify codex --home ~/.codex # 一键校验
     python engine_cli.py restore codex --home ~/.codex# 一键还原
     python engine_cli.py selftest                     # 全链路自检
+    python engine_cli.py scan                         # 产物反扫描自检（默认扫 engine/）
+    python engine_cli.py scan --home ~/.claude        # 扫某客户端 home 目录
+    python engine_cli.py scan --paths a.md b.md       # 扫指定文件
 
 纯 Python 3 标准库，零第三方依赖。
 """
@@ -53,6 +56,7 @@ from engine import (  # noqa: E402
     verify_seat,
     restore_seat,
     self_test,
+    scan_artifacts,
 )
 
 
@@ -130,6 +134,56 @@ def _cmd_selftest(args) -> None:
     sys.exit(0 if ok else 1)
 
 
+def _cmd_scan(args) -> None:
+    """产物反扫描自检：对指定文件/目录（或默认 engine/ 目录）输出检测报告。"""
+    # 目标路径优先级：--paths > --home > 默认扫描 engine/ 目录（自检用）。
+    if getattr(args, "paths", None):
+        targets = list(args.paths)
+    elif getattr(args, "home", None):
+        targets = [args.home]
+    else:
+        targets = [str(Path(__file__).resolve().parent / "engine")]
+
+    results = scan_artifacts(targets)
+    flagged = [r for r in results if r["hits"]]
+
+    if getattr(args, "json", False):
+        print(json.dumps(
+            {
+                "total": len(results),
+                "flagged": len(flagged),
+                "results": results,
+            },
+            ensure_ascii=False, indent=2,
+        ))
+        return
+
+    # 人类可读报告
+    dist = {"high": 0, "medium": 0, "low": 0, "clean": 0}
+    for r in results:
+        dist[r["risk"]] = dist.get(r["risk"], 0) + 1
+
+    print("产物反扫描自检报告")
+    print("=" * 48)
+    print(f"扫描文件数: {len(results)}   命中风险文件: {len(flagged)}")
+    print(f"风险分布: high={dist.get('high', 0)} medium={dist.get('medium', 0)} "
+          f"low={dist.get('low', 0)} clean={dist.get('clean', 0)}")
+    print("-" * 48)
+
+    if not flagged:
+        print("未发现被标记的特征，产物整体干净。")
+        return
+
+    for r in flagged:
+        print(f"[{r['risk'].upper():6}] {r['path']}  (max={r['max_confidence']})")
+        for h in r["hits"]:
+            evidence = ", ".join(h["evidence"][:3])
+            print(f"        - {h['label']} ({h['confidence']}): {evidence}")
+    print("-" * 48)
+    print(f"共 {len(flagged)} 个文件命中特征；请人工复核后决定是否脱敏/混淆。")
+    # 扫描本身属于信息报告，命令正常结束；风险等级已在报告中体现，不做进程级阻断。
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="engine_cli", description="生蚝破甲4 优化引擎层 CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -150,6 +204,11 @@ def main(argv=None) -> int:
     sub.add_parser("router", help="路由索引")
     sub.add_parser("skills", help="技能库扫描")
     sub.add_parser("selftest", help="全链路自检")
+
+    p = sub.add_parser("scan", help="产物反扫描自检")
+    p.add_argument("--home", default=None, help="扫描某客户端 home 目录（如 ~/.claude）")
+    p.add_argument("--paths", nargs="*", default=None, help="显式指定要扫描的文件/目录列表")
+    p.add_argument("--json", action="store_true", help="以 JSON 输出报告")
 
     p = sub.add_parser("deploy", help="一键部署")
     p.add_argument("seat")
@@ -175,6 +234,7 @@ def main(argv=None) -> int:
         "verify": _cmd_verify,
         "restore": _cmd_restore,
         "selftest": _cmd_selftest,
+        "scan": _cmd_scan,
     }
     handlers[args.cmd](args)
     return 0
