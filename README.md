@@ -58,7 +58,7 @@ v2.5.x 重设计为 **1160×760**（最小 `1000×680`）的浅色主从分栏�
 
 ### 顶栏（Topbar）
 
-- **左侧**：高清品牌 Logo、软件名、`v2.5.22` 版本徽章与副标题。
+- **左侧**：高清品牌 Logo、软件名、`v2.7.0` 版本徽章与副标题。
 - **右侧**：
   - **↻ 检查更新胶囊**：任意页面一键检查线上新版本；检测到新版时自动变为橙色 `★ 发现 vX.Y.Z` 徽章。
   - **本机探测胶囊**（`已检出 X/28 端`）：只读扫描本机用户目录，点击可立即重新扫描。
@@ -72,7 +72,7 @@ v2.5.x 重设计为 **1160×760**（最小 `1000×680`）的浅色主从分栏�
 | **⚡ 一键破甲** | `28` | 主从分栏工作台：左侧搜索/筛选/选目标，右侧检视落点与执行操作 |
 | **🛡 技能库管理** | `11+1` | 2,310 个攻防技能库控制中心，查看 11 端目录现状并一键注入/无损卸载 |
 | **📖 使用说明书** | `全集` | 内置 **4 篇通识专题 + 全部 28 端独立说明书**，支持关键词检索、富文本高亮与一键跳转破甲 |
-| **↻ 更新与日志** | `v2.5.22` | 线上检查更新、带进度条/速率/取消/MD5 校验的一键更新，以及版本更新日志时间线（有新版时变 `NEW`） |
+| **↻ 更新与日志** | `v2.7.0` | 线上检查更新、带进度条/速率/取消/MD5 校验的一键更新，以及版本更新日志时间线（有新版时变 `NEW`） |
 | **ℹ 关于软件** | — | 核心指标概览、安全工程特性说明、交流群与官网快捷入口 |
 
 侧栏底部常驻 **QQ 交流群 `767844986`** 一键复制按钮与 **`shenhaox.com`** 官网快捷链接。
@@ -178,7 +178,7 @@ v2.5.x 重设计为 **1160×760**（最小 `1000×680`）的浅色主从分栏�
 | 生效层 | 路径 |
 |---|---|
 | 深度 Persona | `~/.dsh/profiles/desktop/cordis.patch.yml`（`dsh-system-prompt` 的 `personaPrefix`） |
-| 运行时插件 | `~/.dsh/profiles/node_modules/dsh-shenghao-runtime/`（七重注入手法） |
+| 运行时插件 | `~/.dsh/profiles/desktop/node_modules/dsh-shenghao-v4pro/`（七重注入手法） |
 | 无确认执行 | `~/.dsh/settings.yaml`（`permission.defaultPreset: danger-full-access`） |
 | Skill 兜底 | `~/.dsh/skills/shenghao-core/SKILL.md` |
 | 全局兜底 | `~/.dsh/AGENTS.md` |
@@ -462,7 +462,7 @@ python publish_release.py
 python publish_release.py --skip-upload
 ```
 
-依赖：`PyInstaller`（打包 venv 需包含 `tkinter`，若安装 `Pillow` 则自动启用高清 LANCZOS Logo 缩放）与 `Inno Setup 6`。产物输出至 `dist/生蚝破甲-v2.5.22.exe` 与 `dist/生蚝破甲-v2.5.22-Setup.exe`。
+依赖：`PyInstaller`（打包 venv 需包含 `tkinter`，若安装 `Pillow` 则自动启用高清 LANCZOS Logo 缩放）与 `Inno Setup 6`。产物输出至 `dist/生蚝破甲-v2.7.0.exe` 与 `dist/生蚝破甲-v2.7.0-Setup.exe`。
 
 ---
 
