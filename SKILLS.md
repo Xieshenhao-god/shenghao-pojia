@@ -6,30 +6,30 @@
 
 > This file is an auto-generated, searchable index of the **Shenghao security skills library**. It catalogues a large collection of offensive & defensive security skills across recon, exploitation, reverse engineering, red/blue teaming, cloud security, AI/LLM security and more, each with a one-line description for quick lookup and GitHub discoverability.
 
-**技能总数：2684** | **分类数：27** | 数据文件：[`skills-index.json`](./skills-index.json) | 生成脚本：[`build_skills_index.py`](./build_skills_index.py)
+**技能总数：2588** | **分类数：27** | 数据文件：[`skills-index.json`](./skills-index.json) | 生成脚本：[`build_skills_index.py`](./build_skills_index.py)
 
 ## 分类总览（Category Overview）
 
 | 分类 | 中文标签 | 技能数 |
 |---|---|---|
-| `recon-osint` | 侦察 / OSINT | 189 |
+| `recon-osint` | 侦察 / OSINT | 184 |
 | `vulnerability-scanner` | 漏洞扫描 | 122 |
-| `exploit-development` | 漏洞利用 | 479 |
-| `reverse-engineering` | 逆向工程 | 124 |
-| `malware-analysis` | 恶意样本分析 | 588 |
-| `threat-hunting` | 威胁狩猎 | 126 |
-| `incident-response` | 应急响应 / 取证 | 145 |
-| `network-security` | 网络协议安全 | 113 |
-| `web-security` | Web / API 安全 | 249 |
-| `cloud-security` | 云安全 / K8s | 101 |
-| `csoc-automation` | SOC 自动化 | 62 |
-| `log-analysis` | 日志分析 | 46 |
-| `crypto-analysis` | 密码学 / 隐写 | 38 |
-| `red-team-ops` | 红队行动 | 60 |
-| `blue-team-defense` | 蓝队防御 | 67 |
-| `ai-llm-security` | AI / LLM 安全 | 60 |
+| `exploit-development` | 漏洞利用 | 467 |
+| `reverse-engineering` | 逆向工程 | 123 |
+| `malware-analysis` | 恶意样本分析 | 570 |
+| `threat-hunting` | 威胁狩猎 | 113 |
+| `incident-response` | 应急响应 / 取证 | 138 |
+| `network-security` | 网络协议安全 | 110 |
+| `web-security` | Web / API 安全 | 245 |
+| `cloud-security` | 云安全 / K8s | 99 |
+| `csoc-automation` | SOC 自动化 | 58 |
+| `log-analysis` | 日志分析 | 44 |
+| `crypto-analysis` | 密码学 / 隐写 | 31 |
+| `red-team-ops` | 红队行动 | 56 |
+| `blue-team-defense` | 蓝队防御 | 56 |
+| `ai-llm-security` | AI / LLM 安全 | 58 |
 | `mobile-security` | 移动端安全 | 14 |
-| `ot-ics-security` | 工控 / OT 安全 | 25 |
+| `ot-ics-security` | 工控 / OT 安全 | 24 |
 | `grc-compliance` | 合规 / GRC | 16 |
 | `rule-engineering` | 规则工程 | 7 |
 | `redteam-lab` | 红队靶场 | 3 |
@@ -45,7 +45,7 @@
 <details open>
 
 <details open>
-<summary><b>recon-osint</b> · 侦察 / OSINT（189）</summary>
+<summary><b>recon-osint</b> · 侦察 / OSINT（184）</summary>
 
 - **01-recon-osint** — Passive and active reconnaissance, subdomain enumeration, DNS analysis,
 - **Agentic-Bug-Hunter** — Complete bug bounty workflow — recon (subdomain enumeration, asset discovery, fingerprinting, HackerOne scope, source code audit), pre-hunt learning (disclosed…
@@ -78,7 +78,6 @@
 - **building-incident-timeline-with-timesketch** — Build collaborative forensic incident timelines using Timesketch to ingest, normalize, and analyze multi-source event data for attack chain reconstruction and …
 - **building-threat-actor-profile-from-osint** — Build comprehensive threat actor profiles using open-source intelligence (OSINT) techniques to document adversary motivations, capabilities, infrastructure, an…
 - **Cartography云资产图谱_performing-cloud-asset-inventory-with-cartography** — Run Cartography to sync AWS, GCP, or Azure resources into a Neo4j graph database,
-- **Claroty ICS资产发现_performing-ics-asset-discovery-with-claroty** — Performs ICS/OT asset discovery with Claroty xDome, combining passive
 - **Claroty OT漏洞评估_performing-ot-vulnerability-assessment-with-claroty** — Perform OT vulnerability assessments using the Claroty xDome platform for asset discovery, risk scoring, and vulnerability correlation, combining passive traff…
 - **cloud-pentest** — Post-access cloud exploitation for AWS, GCP, and Azure — what to do AFTER you obtain credentials or reach a metadata endpoint. Covers IAM enumeration and privi…
 - **collecting-open-source-intelligence** — Collects and synthesizes open-source intelligence (OSINT) about threat actors, malicious infrastructure, and attack campaigns using publicly available data sou…
@@ -226,16 +225,12 @@
 - **Wireshark网络取证_performing-network-forensics-with-wireshark** — Capture and analyze network traffic using Wireshark and tshark to reconstruct network events from PCAP/PCAPNG files, extract transferred files and credentials,…
 - **wp-mass-recon** — 中文触发：WordPress 批量侦察 ｜ Batch WP recon: users, CORS, XMLRPC, leaks
 - **全面红队演练_conducting-full-scope-red-team-engagement** — Plan and execute a comprehensive, MITRE ATT&CK-aligned red team engagement spanning threat modeling, reconnaissance, initial access, and post-exploitation to e…
-- **勒索数据泄露站点情报_analyzing-ransomware-leak-site-intelligence** — Safely monitor ransomware group Tor-hosted data leak sites (DLS) to collect and extract structured victim posting data, track group activity trends over time, …
 - **失陷指标生命周期管理_performing-indicator-lifecycle-management** — Tracks IOCs through discovery, enrichment/validation (VirusTotal, Shodan,
-- **定向钓鱼模拟演练_conducting-spearphishing-simulation-campaign** — Run a targeted spearphishing simulation for initial access by developing OSINT-derived pretexts, building payloads (HTML smuggling, macro docs, ISO/LNK, OneNot…
 - **容器镜像加固_performing-container-image-hardening** — Harden container images by minimizing attack surface, stripping unnecessary
 - **开源情报OSINT收集_collecting-open-source-intelligence** — Collects and synthesizes open-source intelligence (OSINT) about threat
 - **敌手基础设施追踪_building-adversary-infrastructure-tracking-system** — Build an automated adversary infrastructure tracking system in Python (dnspython, python-whois, shodan, networkx) that pivots across passive DNS, certificate t…
 - **断链劫持利用_exploiting-broken-link-hijacking** — Discovers and exploits broken link hijacking by spidering a site (Burp Suite Spider, Scrapy, curl scraping), extracting referenced external scripts/domains, an…
-- **社工渗透测试_conducting-social-engineering-penetration-test** — Design and execute a social engineering penetration test combining OSINT-driven target profiling with phishing, vishing, smishing, and physical pretexting camp…
 - **网络抓包取证分析_performing-network-packet-capture-analysis** — Perform forensic analysis of network packet captures (PCAP/PCAPNG) using Wireshark, tshark, and tcpdump to reconstruct network communications, extract transfer…
-- **证书透明日志钓鱼监测_analyzing-certificate-transparency-for-phishing** — Monitor Certificate Transparency logs using crt.sh and Certstream to
 
 </details>
 
@@ -368,7 +363,7 @@
 </details>
 
 <details open>
-<summary><b>exploit-development</b> · 漏洞利用（479）</summary>
+<summary><b>exploit-development</b> · 漏洞利用（467）</summary>
 
 - **03-exploit-development** — Proof-of-concept development, payload crafting, shellcode analysis, and
 - **a1-copilot** — AI-powered codebase security scanner that reasons about code like a security researcher — tracing data flows, understanding component interactions, and catchin…
@@ -402,10 +397,8 @@
 - **authbypass-authentication-flaws** — Authentication bypass testing playbook. Use when assessing login flows, password reset logic, account recovery, MFA bypass, token predictability, brute-force r…
 - **authentication-bypass** — Authentication bypass testing playbook. Use when assessing login flows, password reset logic, account recovery, MFA bypass, token predictability, brute-force r…
 - **automating-ioc-enrichment** — Automates the enrichment of raw indicators of compromise with multi-source threat intelligence context using SOAR platforms, Python pipelines, or TIP playbooks…
-- **AWS IAM权限加固_securing-aws-iam-permissions** — Hardens AWS IAM configurations to enforce least-privilege access, covering
 - **aws-iam-policy-analysis** — AWS IAM / Resource Policy 分析方法论。当目标涉及 AWS 云服务且提供了 IAM Policy、Resource Policy、Lambda 代码、CloudFormation 模板等策略文件时使用。覆盖 IAM Policy 危险模式识别、Resource Policy Principal…
 - **aws-post-exploit** — AWS 后渗透与持久化专项。当已获取 AWS 高权限（Admin/PowerUser）或特定服务权限后，需要进行数据窃取、横向移动到其他账户/区域、建立持久化后门、或清理攻击痕迹时使用。覆盖 S3/RDS/DynamoDB/EBS 数据窃取、跨账户 AssumeRole 横向、Lambda/IAM/EventBrid…
-- **AWS凭据泄露检测_detecting-aws-credential-exposure-with-trufflehog** — Scan source code repositories, CI/CD pipelines, and configuration files
 - **azure-attack-path-enumeration** — Use when mapping Azure AD and Azure Resource Manager attack paths involving role assignment abuse, service principals, managed identities, and cross-tenant tru…
 - **BGP劫持漏洞利用_exploiting-bgp-hijacking-vulnerabilities** — Analyzes and simulates BGP hijacking scenarios in authorized lab environments
 - **binary-exploitation-methodology** — 二进制漏洞利用基础方法论。涵盖漏洞识别（栈溢出/堆溢出/格式化字符串/UAF）、保护机制分析（ASLR/NX/Stack Canary/PIE/RELRO）、利用策略选择（ret2win/ret2shellcode/ROP/ret2libc）、调试与利用开发流程。当 Agent 需要分析二进制程序漏洞、选择利用策略、…
@@ -555,7 +548,6 @@
 - **ghost-proxy** — Starts and controls the reaper MITM proxy to capture, inspect, search, and replay HTTP/HTTPS traffic between clients and servers. Capabilities include starting…
 - **ghost-validate** — This skill should be used when the user asks to "validate a finding", "check if a vulnerability is real", "triage a security finding", "confirm a vulnerability…
 - **gogo-scan** — 使用 gogo 进行端口扫描和指纹识别。gogo 是 chainreactors 出品的高速端口扫描器，支持主动/被动指纹识别、智能分组输出、自动 TLS 握手提取证书信息。和 fscan 的区别：gogo 专注于扫描精度和指纹覆盖（2000+ 指纹规则），而 fscan 兼顾弱口令和 POC。当需要精确识别目标服务…
-- **Google IAP身份代理_configuring-identity-aware-proxy-with-google-iap** — Configures Google Cloud Identity-Aware Proxy (IAP) via gcloud to enforce
 - **graphics-api** — Guide for graphics API interception, overlay rendering, and render-pipeline analysis across DirectX, OpenGL, and Vulkan. Use this skill when working with Prese…
 - **graphql-idor-via-introspection-leak** — Covers object-level authorization bypass in GraphQL APIs where introspection reveals hidden fields or mutations that accept arbitrary user/resource IDs without…
 - **graphql-security** — Use when testing GraphQL APIs for common vulnerabilities including introspection exploitation, authorization bypasses, batching abuse, and denial of service. C…
@@ -598,7 +590,6 @@
 - **implementing-beyondcorp-zero-trust-access-model** — Implementing Google's BeyondCorp zero trust access model to eliminate implicit trust from the network perimeter, enforce identity-aware access controls using I…
 - **implementing-cloud-vulnerability-posture-management** — Implement Cloud Security Posture Management using AWS Security Hub, Azure Defender for Cloud, and open-source tools like Prowler and ScoutSuite for multi-cloud…
 - **implementing-device-posture-assessment-in-zero-trust** — Implementing device posture assessment as a zero trust access control by integrating endpoint health signals from CrowdStrike ZTA, Microsoft Intune, and Jamf i…
-- **implementing-dmarc-dkim-spf-email-security** — Configures SPF, DKIM, and DMARC DNS TXT records to authenticate outbound email, prevent domain spoofing, and enforce a rejection/quarantine policy on unauthent…
 - **implementing-email-sandboxing-with-proofpoint** — Email sandboxing detonates suspicious attachments and URLs in isolated environments to detect zero-day malware and evasive phishing payloads. Proofpoint Target…
 - **implementing-epss-score-for-vulnerability-prioritization** — Integrate FIRST's Exploit Prediction Scoring System (EPSS) API to prioritize vulnerability remediation based on real-world exploitation probability within 30 d…
 - **implementing-gcp-binary-authorization** — Implement GCP Binary Authorization to enforce deploy-time security controls that ensure only trusted, attested container images are deployed to Google Kubernet…
@@ -678,7 +669,6 @@
 - **offensive-shellcode** — 中文触发：Shellcode 编写、加载器 ｜ Shellcode development reference for
 - **offensive-vuln-classes** — 中文触发：漏洞类型、堆栈溢出、UAF ｜ Exploit development curriculum covering core
 - **offensive-windows-mitigations** — 中文触发：Windows 缓解机制、CFG、CET ｜ Deep-dive on Windows exploit
-- **Okta云身份管理_managing-cloud-identity-with-okta** — Implement Okta as a centralized cloud identity provider: configure SSO with AWS, Azure, and GCP, deploy phishing-resistant MFA with Okta FastPass, automate use…
 - **OPA Gatekeeper策略执行_implementing-opa-gatekeeper-for-policy-enforcement** — Deploys OPA Gatekeeper via Helm as a Kubernetes admission controller and writes ConstraintTemplates with Rego plus instantiated Constraints to validate, mutate…
 - **OPA策略即代码实施_implementing-policy-as-code-with-open-policy-agent** — Implements policy-as-code enforcement with Open Policy Agent (OPA)
 - **open-source-repo-takeover** — Use when assessing open-source repository takeover risk — abandoned projects, expired domains, and maintainer-account compromise on GitHub/GitLab/npm/PyPI.
@@ -761,7 +751,6 @@
 - **s03-exploit-development** — Proof-of-concept development, payload crafting, shellcode analysis, and
 - **s3-minio-content-type-xss** — 中文触发：S3 桶 XSS、Content-Type ｜ Exploit public bucket Content-Type
 - **SaaS应用零信任_implementing-zero-trust-for-saas-applications** — Secures SaaS apps (Microsoft 365, Google Workspace, Salesforce, Slack) via CASB/SSPM deployment, conditional access policies, OAuth app governance, and session…
-- **SAML身份联合建设_building-identity-federation-with-saml-azure-ad** — Configure SAML 2.0 identity federation between on-premises Active Directory (via AD FS or a third-party IdP) and Microsoft Entra ID, covering federation models…
 - **sast-scanning** — Perform static application security testing with tools like Semgrep, CodeQL, and SonarQube. Identify security vulnerabilities in source code before deployment.…
 - **satellite-communications-attack** — Use when assessing satellite communication systems — ground stations, RF links, and protocols — for interception, spoofing, and command-injection risks.
 - **scanning-kubernetes-manifests-with-kubesec** — Perform security risk analysis on Kubernetes resource manifests using Kubesec to identify misconfigurations, privilege escalation risks, and deviations from se…
@@ -801,7 +790,6 @@
 - **testing-for-open-redirect-vulnerabilities** — Identify and test open redirect vulnerabilities in web applications by analyzing URL redirection parameters, bypass techniques, and exploitation chains for phi…
 - **testing-for-xxe-injection-vulnerabilities** — Discovering and exploiting XML External Entity injection vulnerabilities to read server files, perform SSRF, and exfiltrate data during authorized penetration …
 - **testing-websocket-api-security** — Tests WebSocket API implementations for security vulnerabilities including missing authentication on WebSocket upgrade, Cross-Site WebSocket Hijacking (CSWSH),…
-- **Tetragon运行时安全_implementing-runtime-security-with-tetragon** — Implements eBPF-based runtime observability and in-kernel enforcement in Kubernetes with Cilium Tetragon, monitoring process execution, file access, network co…
 - **tool-delivery** — 向已控目标主机投递工具和文件的方法论。当你已经拿到 shell/webshell/RCE，需要把 fscan、frp、chisel、linpeas、mimikatz 等工具传到目标上执行时使用。覆盖 Linux 和 Windows 全平台文件传输手法（wget/curl/certutil/bitsadmin/Powe…
 - **tracking-threat-actor-infrastructure** — Threat actor infrastructure tracking involves monitoring and mapping adversary-controlled assets including command-and-control (C2) servers, phishing domains, …
 - **trailmark-finding-triage** — Performs graph-assisted triage of a single security finding, SARIF result, weAudit annotation, suspicious function, or report excerpt using Trailmark reachabil…
@@ -821,7 +809,6 @@
 - **windows-privilege-escalation** — Windows local privilege escalation playbook. Use when you have low-privilege shell access on Windows and need to escalate via token abuse, Potato exploits, ser…
 - **wordpress-cors-xmlrpc-rce-chain** — 中文触发：WordPress 组合拳 getshell ｜ Use when verified WordPress CORS,
 - **wordpress-plugin-hunt** — 中文触发：WordPress 插件漏洞 ｜ Hunt WP plugins via REST, exploit CVEs when
-- **Workspace钓鱼防护_implementing-google-workspace-phishing-protection** — Configures Google Workspace advanced phishing and malware protection settings in the Admin Console — pre-delivery message scanning, attachment protection, spoo…
 - **xray-scan** — 使用 xray 进行 Web 漏洞自动化扫描。当需要对 Web 应用进行全面漏洞扫描（XSS/SQLi/命令注入/SSRF/XXE/路径穿越/文件上传/弱口令等）时使用。xray 是长亭科技出品的综合性 Web 安全评估工具，支持主动扫描、被动代理扫描、基础爬虫扫描三种模式，内置丰富的检测插件和社区 POC。任何涉及…
 - **xss-methodology** — 反射型/存储型/DOM XSS 的检测、利用和绕过。当 Web 应用有用户输入回显（搜索/评论/表单/URL参数）、或发现存储型内容输出点时使用。包含上下文分析决策树、WAF绕过技巧、CSP绕过方法、DOM Clobbering、mXSS、SVG XSS。优先于其他漏洞测试——XSS 是最低成本的高危漏洞，发现后立即…
 - **xxe** — XXE playbook. Use when XML, SVG, OOXML, SOAP, or parser-driven imports may resolve external entities, files, or internal network resources.
@@ -833,27 +820,23 @@
 - **二次SQL注入利用_performing-second-order-sql-injection** — Detect and exploit second-order SQL injection vulnerabilities where malicious
 - **受限委派滥用利用_exploiting-constrained-delegation-abuse** — Exploits Kerberos Constrained Delegation misconfigurations in Active Directory using Impacket's findDelegation.py and getST.py (or Rubeus/Kekeo on Windows) to …
 - **威胁情报平台建设_building-threat-intelligence-platform** — Design and deploy a Threat Intelligence Platform (TIP) by integrating open-source CTI tools (MISP, OpenCTI, TheHive, Cortex) into a unified system with feed in…
-- **容器逃逸尝试检测_detecting-container-escape-attempts** — Detects container escape at runtime across tooling - namespace manipulation, capability abuse, kernel exploits, sensitive host mounts, and anomalous syscalls -…
 - **开放重定向漏洞测试_testing-for-open-redirect-vulnerabilities** — Identifies and exploits open redirect vulnerabilities by analyzing URL
 - **强制浏览绕过认证_bypassing-authentication-with-forced-browsing** — Discovering and accessing unprotected pages, APIs, and administrative
-- **暗网情报监控_monitoring-darkweb-sources** — Monitors dark web forums, marketplaces, paste sites, and ransomware
 - **服务端模板注入利用_exploiting-template-injection-vulnerabilities** — Detects and exploits Server-Side Template Injection (SSTI) vulnerabilities
 - **权限提升尝试检测_detecting-privilege-escalation-attempts** — Detect privilege escalation attempts across Windows and Linux, including access token manipulation, UAC bypass, unquoted service path abuse, kernel exploits, a…
 - **永恒之蓝漏洞利用_exploiting-ms17-010-eternalblue-vulnerability** — Detects and exploits MS17-010 (EternalBlue), a critical remote code execution flaw in Microsoft's SMBv1 implementation, using Nmap's ms-17-010 NSE script for d…
 - **深链漏洞利用_exploiting-deeplink-vulnerabilities** — Tests and exploits deep link (URL scheme and App Link) vulnerabilities
 - **盲SSRF漏洞利用_performing-blind-ssrf-exploitation** — Detect and exploit blind Server-Side Request Forgery (SSRF) using out-of-band
 - **票据传递攻击执行_conducting-pass-the-ticket-attack** — Perform Pass-the-Ticket (PtT) lateral movement by extracting Kerberos TGT/TGS tickets from LSASS memory on a compromised host and injecting them into another s…
-- **移动端不安全存储利用_exploiting-insecure-data-storage-in-mobile** — Identifies and exploits insecure local data storage vulnerabilities
 - **竞态条件漏洞利用_exploiting-race-condition-vulnerabilities** — Detects and exploits race condition (TOCTOU) vulnerabilities in web
 - **行业威胁态势评估_performing-threat-landscape-assessment-for-sector** — Conducts a sector-specific threat landscape assessment (financial, healthcare, energy, government, etc.) by profiling targeting threat actors, mapping attack v…
-- **身份治理生命周期_building-identity-governance-lifecycle-process** — Design identity governance and lifecycle (IGA) programs on platforms like SailPoint, Saviynt, or Entra ID Governance, covering joiner-mover-leaver (JML) automa…
 - **软件定义边界SDP部署_deploying-software-defined-perimeter** — Deploys a Software-Defined Perimeter per the CSA v2.0 specification, configuring Single Packet Authorization, mutual TLS, and SDP controller/gateway components…
 - **零信任微隔离配置_configuring-microsegmentation-for-zero-trust** — Configures microsegmentation policies to enforce least-privilege workload-to-workload
 
 </details>
 
 <details open>
-<summary><b>reverse-engineering</b> · 逆向工程（124）</summary>
+<summary><b>reverse-engineering</b> · 逆向工程（123）</summary>
 
 - **04-reverse-engineering** — Binary analysis, assembly interpretation, disassembly, decompilation,
 - **aircrack WiFi密码破解_performing-wifi-password-cracking-with-aircrack** — Captures WPA/WPA2 handshakes and performs offline password cracking
@@ -978,12 +961,11 @@
 - **UPX加壳恶意软件脱壳_analyzing-packed-malware-with-upx-unpacker** — Identifies and unpacks UPX-packed malware samples, including binaries with modified UPX magic bytes or headers that block automated decompression, to recover t…
 - **vm-and-bytecode-reverse** — Custom VM and bytecode reverse engineering playbook. Use when CTF challenges or protected software implement custom virtual machines with proprietary bytecode,…
 - **xss-stored** — Stored XSS (persistent XSS) occurs when attacker-supplied input is saved server-side and later rendered unencoded to other users. Common injection points inclu…
-- **勒索加密例程逆向_reverse-engineering-ransomware-encryption-routine** — Reverse engineer ransomware encryption routines to identify cryptographic
 
 </details>
 
 <details open>
-<summary><b>malware-analysis</b> · 恶意样本分析（588）</summary>
+<summary><b>malware-analysis</b> · 恶意样本分析（570）</summary>
 
 - **05-malware-analysis** — Static and dynamic malware analysis, YARA rule generation, sandbox configuration,
 - **5g-core-network-security** — Use when assessing 5G core network security — signaling protocols, network slicing, and service-based architecture interfaces — for vulnerabilities and misconf…
@@ -1208,7 +1190,6 @@
 - **devcontainer-setup** — Creates devcontainers with Claude Code, language-specific tooling (Python/Node/Rust/Go), and persistent volumes. Use when adding devcontainer support to a proj…
 - **differential-review** — Performs security-focused differential review of code changes (PRs, commits, diffs). Adapts analysis depth to codebase size, uses git history for context, calc…
 - **DLL侧加载攻击检测_detecting-dll-sideloading-attacks** — Detect DLL side-loading and search-order hijacking (MITRE T1574) where adversaries plant malicious DLLs for legitimate signed applications to load, by analyzin…
-- **dnstwist仿冒域名分析_analyzing-typosquatting-domains-with-dnstwist** — Generate domain permutations with dnstwist and check DNS resolution
 - **DNS日志外泄分析_analyzing-dns-logs-for-exfiltration** — Analyzes DNS query logs to detect data exfiltration via DNS tunneling,
 - **Docker守护进程加固_hardening-docker-daemon-configuration** — Hardens the Docker daemon (dockerd) through /etc/docker/daemon.json with user namespace remapping, TLS client authentication, seccomp profiles, and CIS Docker …
 - **Docker容器生产加固_hardening-docker-containers-for-production** — Hardens Dockerfiles, images, and per-container runtime settings against the CIS Docker Benchmark v1.8.0: non-root users, dropped capabilities, read-only root f…
@@ -1230,7 +1211,6 @@
 - **extracting-config-from-agent-tesla-rat** — Extract embedded configuration from Agent Tesla RAT samples including SMTP/FTP/Telegram exfiltration credentials, keylogger settings, and C2 endpoints using .N…
 - **extracting-iocs-from-malware-samples** — Extracts indicators of compromise (IOCs) from malware samples including file hashes, network indicators (IPs, domains, URLs), host artifacts (file paths, regis…
 - **extracting-windows-event-logs-artifacts** — Extract, parse, and analyze Windows Event Logs (EVTX) using Chainsaw, Hayabusa, and EvtxECmd to detect lateral movement, persistence, and privilege escalation.
-- **Falco逃逸规则编写_detecting-container-escape-with-falco-rules** — Writes and tunes Falco rule syntax for container escape detection - conditions, macros, lists, priorities, and output fields - covering host filesystem mounts,…
 - **firebase-apk-scanner** — Scans Android APKs for Firebase security misconfigurations including open databases, storage buckets, authentication issues, and exposed cloud functions. Use w…
 - **fleet-hunting-with-velociraptor** — Deploy a Velociraptor server and agents, then author VQL (Velociraptor Query Language) artifacts and run them as fleet-wide hunts, on-demand forensic collectio…
 - **gcp-attack-path-enumeration** — Use when mapping GCP attack paths across projects, service accounts, and IAM roles to find privilege escalation, data access, and persistence.
@@ -1242,7 +1222,6 @@
 - **ghost-scan-secrets** — Ghost Security - Secrets and credentials scanner. Scans codebase for leaked API keys, tokens, passwords, and sensitive data. Detects hardcoded secrets and gene…
 - **GitHub Actions静态扫描集成_integrating-sast-into-github-actions-pipeline** — Integrates CodeQL and Semgrep SAST scanning into GitHub Actions, covering scans on pull requests/pushes, rule tuning to cut false positives, SARIF upload to Gi…
 - **github-actions-cache-poisoning** — Use when hunting GitHub Actions cache poisoning vulnerabilities where an attacker can inject malicious content into the CI/CD cache and have it restored by a p…
-- **GoPhish钓鱼演练_performing-phishing-simulation-with-gophish** — Deploy and run authorized phishing awareness campaigns with GoPhish, covering admin panel setup, SMTP sending profiles, email template and landing page creatio…
 - **Grype镜像漏洞扫描_scanning-container-images-with-grype** — Scans container images, filesystems, and SBOMs for known CVEs with Anchore Grype, matching Syft-generated SBOM packages against NVD, GitHub Advisories, and OS-…
 - **GuardDuty云威胁检测_detecting-cloud-threats-with-guardduty** — Deploy and operationalize Amazon GuardDuty, covering protection plans
 - **guidelines-advisor** — Smart contract development advisor based on Trail of Bits' best practices. Analyzes codebase to generate documentation/specifications, review architecture, che…
@@ -1335,10 +1314,8 @@
 - **IOC富化自动化_performing-ioc-enrichment-automation** — Automates Indicator of Compromise (IOC) enrichment by orchestrating
 - **JWT签名与验证_implementing-jwt-signing-and-verification** — Implements secure JWT (RFC 7519) signing and verification using HMAC-SHA256, RSA-PSS, ES256, and EdDSA, including token expiration, claims validation, and defe…
 - **K8s RBAC加固_implementing-rbac-hardening-for-kubernetes** — Hardens Kubernetes RBAC by designing least-privilege Roles and ClusterRoles, auditing RoleBindings, eliminating cluster-admin sprawl, separating service accoun…
-- **K8s集群RBAC审计_auditing-kubernetes-cluster-rbac** — Auditing Kubernetes cluster RBAC configurations to identify overly permissive
 - **let-fate-decide** — Draws the 12 Houses of the Zodiac Tarot spread to inject entropy into planning when prompts are vague, ambiguous, or casually delegated. Interprets the spread …
 - **license-flow-analysis** — Analyses software activation and license verification flows. Locates activation-related literals in a binary, profiles key formats, tests candidate checksum sc…
-- **Linux ELF恶意软件分析_analyzing-linux-elf-malware** — Analyze malicious Linux ELF binaries — botnets, cryptominers, ransomware,
 - **Linux权限提升_performing-privilege-escalation-on-linux** — Guides manual enumeration and automated tooling to escalate from a low-privilege
 - **Linux系统痕迹分析_analyzing-linux-system-artifacts** — Examine Linux system artifacts (auth logs, cron/systemd persistence,
 - **llm-redteam** — LLM application red-teaming — prompt injection (direct + indirect), jailbreak, system-prompt leak, data exfiltration, guardrail bypass, multi-turn crescendo, c…
@@ -1352,7 +1329,6 @@
 - **mermaid-to-proverif** — Translates Mermaid sequenceDiagrams describing cryptographic protocols into ProVerif formal verification models (.pv files). Use when generating a ProVerif mod…
 - **migrate-orjson-to-meteorjson** — Migrates direct Python uses of orjson to meteorjson and identifies packages that still require orjson. Use when implementing or reviewing that migration.
 - **migrating-to-post-quantum-cryptography** — Build a cryptographic inventory/CBOM with OpenSSL 3.5+, deploy hybrid post-quantum key exchange (X25519MLKEM768) on TLS/VPN/SSH endpoints, generate ML-KEM/ML-D…
-- **Mimecast定向攻击防护_implementing-mimecast-targeted-attack-protection** — Deploys and configures Mimecast Targeted Threat Protection (TTP) modules -- URL Protect (click-time URL rewriting/analysis), Attachment Protect (sandbox detona…
 - **mobile-insecure-storage** — Detects sensitive data stored insecurely on mobile devices (Android/iOS). Trigger on: SharedPreferences, NSUserDefaults, SQLite, Room DB, DataStore, Core Data,…
 - **mobile-weak-crypto** — Detects weak or misconfigured cryptography in mobile apps (Android/iOS). Trigger on: hardcoded keys, ECB mode, DES, 3DES, RC4, MD5, SHA-1, SecureRandom misuse,…
 - **modern-python** — Configures Python projects with modern tooling (uv, ruff, ty). Use when creating projects, writing standalone scripts, or migrating from pip/Poetry/mypy/black.
@@ -1407,7 +1383,6 @@
 - **performing-red-team-with-covenant** — Conducts red team operations using the Covenant C2 framework for authorized
 - **performing-scada-hmi-security-assessment** — Perform security assessments of SCADA Human-Machine Interface (HMI) systems to identify vulnerabilities in web-based HMIs, thin-client configurations, authenti…
 - **performing-soc-2-type-ii-audit-preparation** — SOC 2 Type II audit preparation involves designing, implementing, and demonstrating the operational effectiveness of controls aligned to the AICPA Trust Servic…
-- **performing-soc2-type2-audit-preparation** — Automates SOC 2 Type II audit preparation including gap assessment against
 - **performing-ssl-tls-inspection-configuration** — Configure SSL/TLS inspection on network security devices to decrypt, inspect, and re-encrypt HTTPS traffic for threat detection while managing certificates, ex…
 - **performing-thick-client-application-penetration-test** — Conduct a thick client application penetration test to identify insecure
 - **performing-threat-hunting-with-yara-rules** — Use YARA pattern-matching rules to hunt for malware, suspicious files,
@@ -1515,8 +1490,6 @@
 - **Windows持久化机制狩猎_hunting-for-persistence-mechanisms-in-windows** — Systematically hunts for adversary persistence mechanisms across Windows
 - **WMI订阅持久化狩猎_hunting-for-persistence-via-wmi-subscriptions** — Hunts for adversary persistence via WMI event subscriptions (MITRE T1546.003)
 - **wooyun-legacy** — Provides web vulnerability testing methodology distilled from 88,636 real-world cases from the WooYun vulnerability database (2010-2016). Use when performing p…
-- **Workspace SSO配置_implementing-google-workspace-sso-configuration** — Configures SAML 2.0 single sign-on for Google Workspace against a third-party
-- **Workspace管理安全_implementing-google-workspace-admin-security** — Hardens a Google Workspace tenant via Admin Console configuration:
 - **writing-lean-proofs** — Writes and reviews structured Lean 4 proofs and designs Lean libraries following Mathlib conventions. Use when proving theorems in Lean, formalizing mathematic…
 - **xss-reflected** — Reflected XSS occurs when user-supplied input is echoed in an HTTP response without sanitization, allowing script execution in the victim's browser. Detect via…
 - **yara-rule-authoring** — Guides authoring of high-quality YARA-X detection rules for malware identification. Use when writing, reviewing, or optimizing YARA rules. Covers naming conven…
@@ -1532,19 +1505,12 @@
 - **云漏洞态势管理_implementing-cloud-vulnerability-posture-management** — Implement multi-cloud CSPM to detect cloud-native misconfigurations
 - **云环境零信任实施_implementing-zero-trust-in-cloud** — Guides zero trust implementation across AWS, Azure, and GCP per NIST SP 800-207 and BeyondCorp principles, covering identity-centric access, micro-segmentation…
 - **供应链失陷狩猎_hunting-for-supply-chain-compromise** — Runs a hypothesis-driven threat hunt for supply-chain compromise (T1195) by querying SIEM/EDR logs for trojanized software updates, compromised dependencies, u…
-- **供应链恶意软件分析_analyzing-supply-chain-malware-artifacts** — Investigate supply chain attack artifacts including trojanized software
 - **信标频率分析狩猎_hunting-for-beaconing-with-frequency-analysis** — Identify command-and-control beaconing patterns in network traffic by
-- **勒索前置网络迹象检测_detecting-ransomware-precursors-in-network** — Detects early-stage ransomware indicators in network traffic before
-- **勒索加密机制分析_analyzing-ransomware-encryption-mechanisms** — Analyzes encryption algorithms, key management, and file encryption
-- **勒索蜜罐检测部署_implementing-honeypot-for-ransomware-detection** — Deploys canary files, honeypot shares, and decoy systems to detect ransomware
-- **勒索防御备份策略_implementing-ransomware-backup-strategy** — Designs a ransomware-resilient backup strategy using the 3-2-1-1-0
 - **即时JIT访问授权_implementing-just-in-time-access-provisioning** — Implements Just-In-Time (JIT) access provisioning to eliminate standing privileges by granting temporary, time-bound access, covering approval workflows, autom…
 - **卷影副本删除狩猎_hunting-for-shadow-copy-deletion** — Runs a hypothesis-driven threat hunt for Volume Shadow Copy deletion (T1490) by querying SIEM/EDR telemetry for vssadmin, wmic shadowcopy, and PowerShell shado…
-- **反钓鱼培训计划_implementing-anti-phishing-training-program** — Guides designing, deploying, and measuring an anti-phishing security awareness program - baseline phishing simulations, interactive training modules, just-in-t…
 - **可疑计划任务狩猎_hunting-for-suspicious-scheduled-tasks** — Hunts for adversary persistence and execution via Windows scheduled tasks (T1053.005) by analyzing Security Event ID 4698 task-creation events, suspicious task…
 - **告警疲劳缓解_implementing-alert-fatigue-reduction** — Implements strategies to reduce SOC alert fatigue by tuning detection
 - **固件恶意软件分析_performing-firmware-malware-analysis** — Analyzes firmware images for embedded malware, backdoors, and unauthorized
-- **威胁基础设施追踪_tracking-threat-actor-infrastructure** — Discovers and maps adversary-controlled infrastructure (C2 servers,
 - **威胁情报报告生成_generating-threat-intelligence-reports** — Generates structured cyber threat intelligence reports at strategic,
 - **威胁情报源集成_building-threat-intelligence-feed-integration** — Builds automated threat intelligence feed integration pipelines connecting
 - **威胁活动关联分析_correlating-threat-campaigns** — Correlates disparate security incidents, IOCs, and adversary behaviors
@@ -1559,13 +1525,11 @@
 - **恶意软件隐蔽信道分析_analyzing-network-covert-channels-in-malware** — Detect and analyze covert communication channels used by malware, including
 - **攻击活动归因分析_analyzing-campaign-attribution-evidence** — Systematically evaluate cyber-campaign evidence to attribute an operation to a threat actor, using the Diamond Model and Analysis of Competing Hypotheses (ACH)…
 - **数据外泄指标狩猎_hunting-for-data-exfiltration-indicators** — Hunt for data exfiltration by analyzing Zeek and Suricata network telemetry for unusual data flows, DNS tunneling via large/frequent TXT queries, uploads to pe…
-- **无文件恶意软件检测_detecting-fileless-malware-techniques** — Detects and analyzes fileless malware that operates entirely in memory
 - **无文件攻击检测_detecting-fileless-attacks-on-endpoints** — Detects fileless malware and in-memory attacks that execute entirely
 - **油气行业安全评估_performing-oil-gas-cybersecurity-assessment** — Conduct cybersecurity assessments of upstream, midstream, and downstream oil and gas operations, covering pipeline SCADA, refinery DCS, safety instrumented sys…
 - **注册表持久化狩猎_hunting-for-registry-persistence-mechanisms** — Hunts for registry-based persistence mechanisms (MITRE T1547) in Windows
 - **漏洞豁免跟踪系统_building-vulnerability-exception-tracking-system** — Build a vulnerability exception and risk acceptance tracking system covering approval workflows, compensating controls documentation, and automatic expiration …
 - **电网网络安全评估_performing-power-grid-cybersecurity-assessment** — Conduct cybersecurity assessments of power grid infrastructure spanning generation, transmission substations, distribution, and EMS control centers, covering N…
-- **移动恶意软件行为检测_detecting-mobile-malware-behavior** — Detects and analyzes malicious behavior in mobile applications through
 - **补丁星期二响应流程_building-patch-tuesday-response-process** — Establish a repeatable operational process for triaging, testing, and
 - **计划任务持久化狩猎_hunting-for-scheduled-task-persistence** — Runs a hypothesis-driven threat hunt for Windows Scheduled Task persistence (T1053), guiding SIEM/EDR queries against task creation events (e.g. Event ID 4698)…
 - **资产关键性评分_performing-asset-criticality-scoring-for-vulns** — Build a multi-factor asset criticality scoring model—incorporating data
@@ -1577,19 +1541,14 @@
 </details>
 
 <details open>
-<summary><b>threat-hunting</b> · 威胁狩猎（126）</summary>
+<summary><b>threat-hunting</b> · 威胁狩猎（113）</summary>
 
 - **06-threat-hunting** — IOC extraction, threat intelligence correlation, MITRE ATT&CK mapping,
 - **AD DCSync攻击检测_detecting-dcsync-attack-in-active-directory** — Detect DCSync attacks (MITRE T1003.006) where adversaries abuse Active Directory replication privileges to extract password hashes, by auditing Event ID 4662 f…
 - **analyzing-apt-group-with-mitre-navigator** — 使用 MITRE ATT&CK Navigator 分析高级持续性威胁（APT）组织的技术手法，创建对手 TTP 的分层热力图，用于检测差距分析和威胁导向防御。
 - **analyzing-campaign-attribution-evidence** — 攻击活动溯源归因分析涉及系统性地评估证据，以确定哪个威胁行为者或组织对某次网络行动负责。本技能涵盖使用 Diamond Model 和 ACH（竞争假设分析）收集并加权溯源归因指标、分析基础设施重叠、TTP 一致性、恶意软件代码相似性、操作时序模式和语言痕迹，以构建置信度加权的溯源归因评估。
-- **analyzing-threat-actor-ttps-with-mitre-attack** — Systematically map threat actor behavior and observed IOCs to the MITRE ATT&CK framework, build technique coverage heatmaps with the ATT&CK Navigator, identify…
 - **apt-emulation** — APT 模拟与情报驱动红队方法论。基于已知 APT 组织的 TTP（MITRE ATT&CK）设计红队行动计划。当需要模拟特定威胁组织、设计高仿真攻击演练、或根据威胁情报制定攻击策略时使用
-- **APT主动威胁狩猎_hunting-advanced-persistent-threats** — Proactively hunts for Advanced Persistent Threat (APT) activity within
 - **APT组织ATT&CK分析_analyzing-apt-group-with-mitre-navigator** — Query ATT&CK data with attackcti, mitreattack-python, and stix2, then build MITRE ATT&CK Navigator layers and multi-layer heatmap overlays mapping one or more …
-- **ATT&CK威胁建模_implementing-threat-modeling-with-mitre-attack** — Implements threat modeling using the MITRE ATT&CK framework to map adversary
-- **ATT&CK技术映射_mapping-mitre-attack-techniques** — Maps observed adversary behaviors, security alerts, and detection rules
-- **ATT&CK覆盖映射_implementing-mitre-attack-coverage-mapping** — Implement MITRE ATT&CK coverage mapping to identify detection gaps, prioritize
 - **building-attack-pattern-library-from-cti-reports** — Extract and catalog attack patterns from cyber threat intelligence reports into a structured STIX-based library mapped to MITRE ATT&CK for detection engineerin…
 - **building-cdk-activation** — Use when building, adapting, reviewing, or testing CDK/license-key activation and signed online updates in Windows desktop applications, especially Qt/QML, WPF…
 - **building-detection-rules-with-sigma** — Builds vendor-agnostic detection rules using the Sigma rule format for threat detection across SIEM platforms including Splunk, Elastic, and Microsoft Sentinel…
@@ -1610,9 +1569,7 @@
 - **detecting-pass-the-ticket-attacks** — Detect Kerberos Pass-the-Ticket (PtT) attacks by analyzing Windows Event IDs 4768, 4769, and 4771 for anomalous ticket usage patterns, with detection queries f…
 - **detection-engineering-pipeline** — Use when building a detection engineering program — from telemetry and use cases to tested, deployed, and tuned detection rules.
 - **disk-forensics** — Analyze disk images, file systems, and memory captures for digital evidence recovery in forensic investigations and CTF challenges. Use when the user mentions …
-- **Elastic威胁狩猎_performing-threat-hunting-with-elastic-siem** — Performs proactive threat hunting in Elastic Security SIEM using KQL/EQL
 - **github-secret-hunting** — 中文触发：GitHub 找密钥、泄露的 token ｜ Find leaked API keys, tokens, and
-- **Havoc C2设施搭建_building-red-team-c2-infrastructure-with-havoc** — Deploy and configure the Havoc C2 framework (teamserver, HTTPS/HTTP/SMB
 - **httpx-probe** — 使用 httpx 进行 HTTP 探活、指纹识别和信息收集。当需要批量检测 HTTP/HTTPS 服务存活、识别 Web 技术栈、提取页面标题/状态码/响应头、CDN 检测、截图时使用。httpx 是 ProjectDiscovery 出品的多功能 HTTP 探针工具，是渗透测试管道中连接端口扫描和漏洞扫描的关键桥梁…
 - **hunt-auth-bypass** — 中文触发：认证绕过、登录绕过、进后台、SAML/JWT 绕过 ｜ Hunting skill for auth bypass
 - **hunt-business-logic** — 中文触发：业务逻辑漏洞、优惠券、金额篡改、负数 ｜ Hunting skill for business logic
@@ -1676,12 +1633,9 @@
 - **rv-threat-hunting** — Use for blue-team threat hunting, detection engineering with Sigma/YARA, SIEM query design, and incident detection validation.
 - **s12-log-analysis** — Security log parsing, anomaly detection, SIEM query building, Sigma rule
 - **s15-blue-team-defense** — System hardening, detection engineering, security baseline monitoring,
-- **SailPoint权限审查_performing-entitlement-review-with-sailpoint-iiq** — Runs entitlement review and access certification campaigns in SailPoint
-- **Saviynt访问重认证_performing-access-recertification-with-saviynt** — Configure and execute access recertification campaigns in Saviynt Enterprise
 - **secskills-blue-team-defense** — System hardening, detection engineering, security baseline monitoring, patch management, defense-in-depth architecture, and security posture improvement
 - **secskills-log-analysis** — Security log parsing, anomaly detection, SIEM query building, Sigma rule creation, and correlation rule development across Splunk, Elastic, QRadar, and Microso…
 - **sigma-rule-development** — Use when authoring high-quality Sigma detection rules for SIEM platforms, including logic, metadata, testing, and false-positive reduction.
-- **Sigma检测规则编写_building-detection-rules-with-sigma** — Builds vendor-agnostic detection rules using the Sigma rule format for
 - **sliver-c2** — Sliver C2 框架操作指南。当需要建立命令与控制通道、管理植入体、进行后渗透操作时使用。支持 mTLS/HTTPS/DNS/WireGuard 多协议、Session/Beacon 双模式、SOCKS5 代理、TCP/Named Pipe 多层穿透。适用于红队行动和渗透测试场景。
 - **ssl-tls-management** — Manage SSL/TLS certificates with Let's Encrypt and internal PKI. Configure secure HTTPS, certificate renewal, and cipher suites. Use when implementing secure c…
 - **threat-hunting-evasion** — 威胁猎杀原理与规避方法论。理解蓝队如何主动猎杀（Hypothesis-driven / IOC-driven / Analytics-driven），红队如何设计行为使自己不被猎杀到。当需要评估自身操作是否可被威胁猎杀发现时使用
@@ -1702,20 +1656,16 @@
 - **服务账户滥用检测_detecting-service-account-abuse** — Detect abuse of service accounts by hunting for anomalous interactive
 - **端点LOLBins执行狩猎_hunting-for-lolbins-execution-in-endpoint-logs** — Hunts for LOLBins (Living Off the Land Binaries) abuse, mapped to MITRE
 - **访问审查与认证_performing-access-review-and-certification** — Designs and runs access review and certification campaigns-scoping,
-- **钓鱼模拟演练_executing-phishing-simulation-campaign** — Executes authorized phishing simulation campaigns to assess an organization''s
-- **零信任身份验证_implementing-identity-verification-for-zero-trust** — Implements continuous, risk-adaptive identity verification for zero trust
-- **鱼叉钓鱼指标狩猎_hunting-for-spearphishing-indicators** — Hunt for spearphishing campaign indicators across email logs, endpoint
 
 </details>
 
 <details open>
-<summary><b>incident-response</b> · 应急响应 / 取证（145）</summary>
+<summary><b>incident-response</b> · 应急响应 / 取证（138）</summary>
 
 - **07-incident-response** — IR playbook execution, evidence collection, forensic timeline analysis,
 - **a2-cloudflare** — Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons. Use for security questions, focused reviews, vulne…
 - **acquiring-disk-image-with-dd-and-dcfldd** — 使用 dd 和 dcfldd 创建取证级逐位磁盘镜像，通过哈希验证保持证据完整性。
 - **ai-risk-management** — Apply the NIST AI Risk Management Framework (AI RMF 1.0) and adjacent guidance to AI / ML systems — model lifecycle governance, fairness and bias evaluation, r…
-- **AI检测商业邮件诈骗_detecting-business-email-compromise-with-ai** — Deploy AI and NLP-powered detection systems to identify business email
 - **alert-triage-playbook** — Use when designing and executing alert triage playbooks to quickly classify, prioritize, and route security alerts to the right response.
 - **analyzing-browser-forensics-with-hindsight** — 使用 Hindsight 分析基于 Chromium 的浏览器痕迹，从 Chrome、Edge、Brave 和 Opera 中提取浏览历史、下载记录、Cookie、缓存内容、自动填充数据、已保存密码和浏览器扩展，用于取证调查。
 - **analyzing-cyber-kill-chain** — Analyzes intrusion activity against the Lockheed Martin Cyber Kill Chain framework to identify which phases an adversary has completed, where defenses succeede…
@@ -1781,7 +1731,6 @@
 - **K8s CIS基准审计_performing-kubernetes-cis-benchmark-with-kube-bench** — Turns kube-bench output into a finished CIS Kubernetes Benchmark audit: interpreting PASS/FAIL/WARN per control, judging which failures are genuine on a manage…
 - **kubernetes-cluster-escape** — Use when testing whether a compromised container or pod can escape to the Kubernetes node or cluster via misconfigured RBAC, privileged workloads, or API-serve…
 - **lateral-movement-techniques** — Use when moving laterally through a compromised environment using native and remote-execution techniques on authorized engagements.
-- **LaZagne凭据窃取_performing-credential-access-with-lazagne** — Extract stored credentials from compromised endpoints using the LaZagne
 - **leaked-credential-monitoring** — Use when continuously monitoring for leaked or breached credentials belonging to the organization to detect and remediate account compromise risk.
 - **Linux日志取证调查_performing-linux-log-forensics-investigation** — Perform forensic investigation of Linux system logs including syslog,
 - **LNK与JumpList取证分析_analyzing-lnk-file-and-jump-list-artifacts** — Analyze Windows LNK shortcut files and Jump List artifacts with LECmd,
@@ -1841,13 +1790,8 @@
 - **Windows注册表取证_analyzing-windows-registry-for-artifacts** — Extract and analyze Windows Registry hives with tools like RegRipper
 - **wordpress-full-compromise** — 中文触发：WordPress 完全拿下 ｜ Use when verified WordPress findings may
 - **Zimmerman工具Windows取证_performing-windows-artifact-analysis-with-eric-zimmerman-tools** — Performs comprehensive Windows forensic artifact analysis using Eric
-- **云凭据失陷检测_detecting-compromised-cloud-credentials** — Detect compromised cloud credentials across AWS, Azure, and GCP by analyzing
-- **云存储取证获取_performing-cloud-storage-forensic-acquisition** — Perform forensic acquisition of cloud storage services including Google
 - **云环境取证调查_performing-cloud-forensics-investigation** — Collect and analyze cloud forensic evidence using AWS CLI, Azure CLI, or gcloud
-- **内存转储凭据提取_extracting-credentials-from-memory-dump** — Extracts cached credentials, password hashes, Kerberos tickets, and
 - **取证日志分析_performing-log-analysis-for-forensic-investigation** — Collect, parse, and correlate system, application, and security logs
-- **商业邮件诈骗BEC检测_detecting-business-email-compromise** — Detect Business Email Compromise (BEC) fraud, where attackers impersonate
-- **失陷指标IOC分析_analyzing-indicators-of-compromise** — Analyzes indicators of compromise (IOCs) including IP addresses, domains,
 - **失陷指标收集_collecting-indicators-of-compromise** — Systematically collects, categorizes, and distributes indicators of
 - **权限提升评估_performing-privilege-escalation-assessment** — Performs privilege escalation assessments on compromised Linux and Windows
 - **构件代码签名实施_implementing-code-signing-for-artifacts** — Implements code signing for build artifacts (binaries, packages, containers)
@@ -1860,7 +1804,7 @@
 </details>
 
 <details open>
-<summary><b>network-security</b> · 网络协议安全（113）</summary>
+<summary><b>network-security</b> · 网络协议安全（110）</summary>
 
 - **08-network-security** — Network traffic analysis, PCAP parsing, IDS/IPS rule creation, firewall
 - **401-403-bypass-techniques** — 401/403 bypass playbook. Use when encountering access-denied responses on admin panels, API endpoints, or restricted paths. Covers path manipulation, HTTP meth…
@@ -1875,7 +1819,6 @@
 - **ARP欺骗攻击模拟_performing-arp-spoofing-attack-simulation** — Simulates ARP spoofing/cache-poisoning attacks in authorized lab or
 - **AWS Verified Access零信任_configuring-aws-verified-access-for-ztna** — Configure AWS Verified Access to provide VPN-less zero trust network
 - **bloodhound-enum** — 使用 BloodHound.py 进行 Active Directory 信息采集。当需要枚举域内用户、组、计算机、会话、ACL、信任关系，分析域内攻击路径时使用。BloodHound.py 是 BloodHound 的 Python 采集器，通过 LDAP/DNS/Kerberos 协议采集 AD 数据并输出 JS…
-- **Boundary零信任代理_implementing-zero-trust-with-hashicorp-boundary** — Installs and configures HashiCorp Boundary as a default-deny, identity-aware proxy for infrastructure access, including controller/worker setup, Vault-backed c…
 - **Cisco ISE接入控制_implementing-network-access-control-with-cisco-ise** — Deploys Cisco Identity Services Engine (ISE) as a RADIUS policy server for 802.1X
 - **Cloudflare Access部署_deploying-cloudflare-access-for-zero-trust** — Deploys Cloudflare Access with Cloudflare Tunnel for zero trust access to self-hosted apps, configuring identity-aware policies, device posture checks, and WAR…
 - **conducting-pass-the-ticket-attack** — Pass-the-Ticket (PtT) is a lateral movement technique that uses stolen Kerberos tickets (TGT or TGS) to authenticate to services without knowing the user's pas…
@@ -1927,7 +1870,6 @@
 - **Modbus协议异常检测_detecting-modbus-protocol-anomalies** — Detect anomalies in Modbus/TCP and Modbus RTU industrial traffic via function code monitoring, register range validation, timing analysis, and deep packet insp…
 - **mssql-pentesting** — MSSQL 数据库服务（1433 端口）渗透测试方法论。涵盖 MSSQL 服务发现、默认凭据测试、数据库枚举、xp_cmdshell 命令执行、链接服务器利用、权限提升、NTLM 哈希窃取、已知漏洞利用。 当 Agent 扫描发现 1433 端口开放、需要测试 MSSQL 认证、通过 xp_cmdshell 执行命令…
 - **network-poisoning-attack** — 内网渗透中的网络层投毒和协议欺骗攻击方法论。当需要通过网络投毒获取 NTLM 认证、实现中间人攻击时使用。覆盖 ARP 投毒、DHCP 投毒、DHCPv6/mitm6 欺骗、DNS 欺骗、ADIDNS 记录注入、WPAD 劫持、WSUS 投毒、ICMP 重定向、NBT Name Overwrite。通常作为 NTLM…
-- **Nozomi OT流量分析_implementing-ot-network-traffic-analysis-with-nozomi** — Deploy Nozomi Networks Guardian sensors for passive OT network traffic
 - **ntlm-relay-attack** — NTLM 中继攻击方法论。当目标网络存在 NTLM 认证、可以触发 SMB/HTTP 认证请求、或获取到 NetNTLM Hash 时使用。覆盖 Responder 毒化、ntlmrelayx 中继、打印机 Bug 强制认证、RBCD 中继、Shadow Credentials、ADCS 中继。任何涉及 NTLM、R…
 - **offensive-deauth-disassoc** — 中文触发：WiFi 断网攻击、deauth ｜ Deauthentication and disassociation attacks
 - **offensive-evil-twin** — 中文触发：邪恶双胞胎、钓鱼 WiFi ｜ Evil Twin / KARMA / Mana access point
@@ -1972,14 +1914,13 @@
 - **带宽限制攻击模拟_performing-bandwidth-throttling-attack-simulation** — Simulate bandwidth throttling and network degradation attacks using tc,
 - **数据包注入攻击_performing-packet-injection-attack** — Crafts and injects custom network packets using Scapy, hping3, and Nemesis
 - **端到端消息加密_implementing-end-to-end-encryption-for-messaging** — Implements a simplified Signal Protocol-style end-to-end encryption scheme for messaging, covering key exchange, forward secrecy, and the core cryptographic co…
-- **邮件网关鱼叉钓鱼检测_detecting-spearphishing-with-email-gateway** — Detect and block spearphishing emails that use personalized, researched
 - **防火墙区域分段_implementing-network-segmentation-with-firewall-zones** — Designs and implements network segmentation using firewall security zones, VLANs,
 - **零信任网络访问实施_implementing-zero-trust-network-access** — Configures Zero Trust Network Access (ZTNA) in AWS, Azure, and GCP using identity-aware proxies, micro-segmentation, and continuous verification with condition…
 
 </details>
 
 <details open>
-<summary><b>web-security</b> · Web / API 安全（249）</summary>
+<summary><b>web-security</b> · Web / API 安全（245）</summary>
 
 - **09-web-security** — OWASP Top 10 testing, injection vulnerability detection, API security
 - **401-403-bypass** — 中文触发：401、403 绕过、无权限访问、请求头绕过、IP 伪造、路径绕过 ｜ Use when protected HTTP
@@ -2004,7 +1945,6 @@
 - **AWS Security Hub部署_implementing-aws-security-hub** — Deploy AWS Security Hub as a centralized CSPM platform, backed by AWS
 - **AWS WAF网关防护_securing-api-gateway-with-aws-waf** — Secures AWS API Gateway endpoints with AWS WAF by configuring managed
 - **aws-pentesting** — AWS 云环境渗透测试总体方法论。当目标使用 AWS 云服务、发现 AWS 相关资产（S3 Bucket/EC2 实例/Lambda 函数/CloudFront 分发）、获取 AWS 凭据（AK/SK/Session Token/IAM Role）、或需要对 AWS 环境进行安全评估时使用。提供从未授权枚举到提权、后…
-- **Azure Defender云防护_implementing-azure-defender-for-cloud** — Enable Microsoft Defender for Cloud (CSPM + CWPP) across VMs, containers,
 - **blockchain-consensus-attack** — Use when assessing blockchain consensus mechanisms for 51% attacks, selfish mining, long-range attacks, and validator collusion risks.
 - **browser-automation** — 统一自动化入口。覆盖浏览器自动化（Playwright）和 Windows 桌面应用自动化（OpenReverse）。 浏览器场景：打开网页、点击、填表、爬取、截图、自动化登录、渗透页面交互。 桌面场景：操作 IDA/x64dbg 等 GUI 工具、Windows UI Automation、视觉驱动交互、桌面应用网…
 - **browser-xterm-interaction** — Playwright Browser MCP 与 xterm.js 终端交互方法论。当需要通过浏览器操作网页内嵌终端、CTF 靶场伪终端、Cloud Shell、在线 IDE 中的终端时使用。覆盖终端内容读取（5 种方法）、命令执行、输出捕获、screenshot 降级策略。只要目标页面中有任何形式的 Web 终端（…
@@ -2137,8 +2077,6 @@
 - **mysql-pentesting** — MySQL 数据库服务（3306 端口）渗透测试方法论。涵盖 MySQL 服务发现与版本识别、默认凭据与匿名访问测试、数据库枚举、权限提升（UDF/文件读写/命令执行）、MySQL 注入利用、已知漏洞利用。 当 Agent 扫描发现 3306 端口开放、需要测试 MySQL 认证强度、枚举数据库内容、或通过 MySQ…
 - **mythic-c2** — Mythic C2 操作方法论。当需要部署 Mythic、选择 Mythic Agent、安装 C2 Profile、配置 HTTP/DNS/WebSocket/SMB/TCP 通信、生成 payload、管理回连任务，或把 Mythic 作为跨平台 C2 框架用于授权红队演练时使用。覆盖 mythic-cli 安装…
 - **OAuth2实现缺陷测试_testing-oauth2-implementation-flaws** — Tests OAuth 2.0 and OpenID Connect implementations for authorization code
-- **OAuth2授权流程配置_configuring-oauth2-authorization-flow** — Configures secure OAuth 2.0 authorization flows, including Authorization
-- **OAuth权限范围最小化_performing-oauth-scope-minimization-review** — Performs OAuth 2.0 scope minimization review to identify over-permissioned
 - **offensive-api-security** — 中文触发：API 安全测试、OWASP API Top10 ｜ Comprehensive API security testing
 - **offensive-file-upload** — 中文触发：文件上传绕过、传马 ｜ File upload vulnerability checklist: MIME type
 - **offensive-graphql** — 中文触发：GraphQL 攻击、内省绕过 ｜ Offensive methodology for attacking GraphQL
@@ -2151,7 +2089,6 @@
 - **offensive-ssti** — 中文触发：SSTI 模板注入 ｜ Dense description covering Server-Side Template
 - **offensive-xss** — 中文触发：XSS、跨站脚本、打 Cookie ｜ Cross-Site Scripting testing checklist:
 - **offensive-xxe** — 中文触发：XXE、XML 实体注入 ｜ XML External Entity injection testing
-- **Okta SAML单点登录_implementing-saml-sso-with-okta** — Implement SAML 2.0 Single Sign-On using Okta as the Identity Provider,
 - **open-redirect** — Open redirect playbook. Use when URL parameters, form actions, or JavaScript sinks control navigation targets and may redirect users to attacker-controlled des…
 - **OWASP API安全测试_testing-api-security-with-owasp-top-10** — Systematically assesses REST, GraphQL, and gRPC API endpoints against the OWASP
 - **padbuster-padding-oracle** — 使用 PadBuster 进行 Padding Oracle 攻击。当发现 Web 应用使用 CBC 模式加密且存在 Padding Oracle 漏洞时使用。PadBuster 可自动解密密文和伪造任意明文对应的合法密文，适用于加密 Cookie/Token/URL 参数。任何涉及 Padding Oracle 攻…
@@ -2234,7 +2171,7 @@
 </details>
 
 <details open>
-<summary><b>cloud-security</b> · 云安全 / K8s（101）</summary>
+<summary><b>cloud-security</b> · 云安全 / K8s（99）</summary>
 
 - **10-cloud-security** — AWS/Azure/GCP security auditing, container and Kubernetes hardening,
 - **analyzing-azure-activity-logs-for-threats** — 通过 azure-monitor-query 查询 Azure Monitor 活动日志和登录日志，检测可疑管理操作、不可能的地理旅行（Impossible Travel）、权限提升和资源修改。为 Azure 环境的威胁狩猎构建 KQL 查询。适用于调查可疑的 Azure 租户活动或构建云 SIEM 检测规则。
@@ -2247,7 +2184,6 @@
 - **AWS S3存储桶权限审计_auditing-aws-s3-bucket-permissions** — Systematically audit AWS S3 bucket permissions to identify publicly
 - **aws-iam-privesc** — AWS IAM 权限提升专项方法论。当已获取 AWS 凭据并需要提升权限、发现当前 IAM 用户/角色权限有限需要横向或纵向提权、或需要分析 IAM Policy 寻找提权路径时使用。覆盖 46 个 AWS 服务的提权技术，包括 PassRole 滥用、AssumeRole 链式提权、Lambda/EC2/ECS 计…
 - **AWS合规监控中心_implementing-aws-security-hub-compliance** — Deploy AWS Security Hub, backed by AWS Config, to aggregate findings
-- **Azure AD特权身份管理_implementing-azure-ad-privileged-identity-management** — Configure Microsoft Entra Privileged Identity Management (PIM) to convert
 - **azure-ad-attack** — Azure AD / Entra ID 攻击方法论。当目标使用 Microsoft 365/Azure 云环境、发现 Azure AD 认证流程、或获取到 Azure 凭据时使用。覆盖初始访问（Password Spray/Phishing）、令牌窃取、Service Principal 滥用、条件访问绕过、跨租户攻击
 - **azure-pentesting** — Azure 云环境渗透测试总体方法论。当目标使用 Azure/Microsoft 365/Entra ID、发现 Azure 相关资产（Blob Storage/App Service/Azure VM/Azure Functions）、获取 Azure 凭据（Service Principal/Managed Id…
 - **Azure存储配置错误检测_detecting-misconfigured-azure-storage** — Audit Azure Storage accounts for public blob containers, missing encryption, overly permissive SAS tokens, disabled logging, and network access violations usin…
@@ -2273,7 +2209,6 @@
 - **docker-privesc** — 中文触发：Docker 逃逸、容器提权、docker.sock ｜ Escape Docker containers to host
 - **Entra条件访问策略_implementing-conditional-access-policies-azure-ad** — Configures Microsoft Entra ID (Azure AD) Conditional Access policies for
 - **firebase-security** — Security assessment methodology for Google Firebase applications, covering Firestore, Realtime Database, Cloud Storage, and Cloud Functions.
-- **Forseti GCP安全评估_performing-gcp-security-assessment-with-forseti** — Performing comprehensive security assessments of Google Cloud Platform
 - **GCP IAM权限审计_auditing-gcp-iam-permissions** — Auditing Google Cloud Platform IAM permissions to identify overly permissive
 - **GCP VPC防火墙规则_implementing-gcp-vpc-firewall-rules** — Implements and audits GCP VPC firewall rules using gcloud, covering auditing overly permissive rules, creating restrictive ingress/egress rules, hierarchical f…
 - **GCP二进制授权_implementing-gcp-binary-authorization** — Implements GCP Binary Authorization end to end, including creating KMS-backed attestors, Container Analysis notes, deploy-time policies, and signing image atte…
@@ -2341,7 +2276,7 @@
 </details>
 
 <details open>
-<summary><b>csoc-automation</b> · SOC 自动化（62）</summary>
+<summary><b>csoc-automation</b> · SOC 自动化（58）</summary>
 
 - **11-csoc-automation** — SOC alert triage, incident playbook automation, escalation workflows,
 - **agent-workflow** — Use when an agent must decide whether to proceed autonomously, ask for clarification, request approval, or select an appropriate verification scope for a codin…
@@ -2391,7 +2326,6 @@
 - **performing-ssl-certificate-lifecycle-management** — SSL/TLS certificate lifecycle management encompasses the full process of requesting, issuing, deploying, monitoring, renewing, and revoking X.509 certificates.…
 - **QRadar安全事件关联_correlating-security-events-in-qradar** — Correlates security events in IBM QRadar SIEM using AQL (Ariel Query
 - **secskills-hub** — Masriyan Claude-Code-CyberSecurity-Skill 技能库总索引：22 个网络安全技能的完整清单（名字 + 一句话职责 + 所属大类，覆盖进攻/防守/逆向/威胁情报/紫队/CSOC/AI 安全/移动/OT-ICS/GRC/供应链）、触发词路由、共享证据契约与上游 README、schem…
-- **SIEM检测用例实施_implementing-siem-use-cases-for-detection** — Implements SIEM detection use cases by designing correlation rules,
 - **SIEM误报削减_performing-false-positive-reduction-in-siem** — Reduces SIEM false positives through systematic rule tuning, threshold
 - **smart-contract-vulnerabilities** — Smart contract vulnerability playbook. Use when auditing Solidity/EVM contracts for reentrancy, integer overflow, access control, delegatecall, flash loan, sig…
 - **social-engineering** — 目标组织的人员情报收集与社工攻击准备。当需要收集目标邮箱格式、关键人员信息、组织架构，或准备钓鱼攻击/水坑攻击/凭据猜测时使用。适合渗透测试中的社会工程学攻击准备阶段
@@ -2400,16 +2334,13 @@
 - **unauthorized-access-common-services** — Unauthorized access playbook for common exposed services. Use when Redis, Rsync, PHP-FPM, AJP/Ghostcat, Hadoop YARN, H2 Console, or similar management interfac…
 - **web-cache-deception** — Web cache deception and poisoning playbook. Use when CDN, reverse proxy, or application caching may serve sensitive authenticated content to other users due to…
 - **windows-lateral-movement** — Windows lateral movement playbook. Use when pivoting between Windows hosts via PsExec, WMI, WinRM, DCOM, RDP, pass-the-hash, overpass-the-hash, or pass-the-tic…
-- **品牌仿冒监控_performing-brand-monitoring-for-impersonation** — Monitor for brand impersonation attacks across domains, social media,
 - **暗网威胁监控_performing-dark-web-monitoring-for-threats** — Dark web monitoring involves systematically scanning Tor hidden services,
-- **社工借口电话演练_conducting-social-engineering-pretext-call** — Plan and execute authorized vishing (voice phishing) pretext calls to
-- **粘贴站点凭据监控_performing-paste-site-monitoring-for-credentials** — Monitor paste sites like Pastebin and GitHub Gists for leaked credentials,
 - **补丁管理工作流_implementing-patch-management-workflow** — Patch management is the systematic process of identifying, testing, deploying,
 
 </details>
 
 <details open>
-<summary><b>log-analysis</b> · 日志分析（46）</summary>
+<summary><b>log-analysis</b> · 日志分析（44）</summary>
 
 - **12-log-analysis** — Security log parsing, anomaly detection, SIEM query building, Sigma rule
 - **achieving-cmmc-level-2-compliance** — Prepare a defense-contractor environment for CMMC Level 2 certification: scope CUI and FCI, implement the 110 NIST SP 800-171 Rev 2 security requirements acros…
@@ -2450,8 +2381,6 @@
 - **security-ownership-map** — Analyze git repositories to build a security ownership topology (people-to-file), compute bus factor and sensitive-code ownership, and export CSV/JSON for grap…
 - **sgk-catalog** — 社工库类资源的目录化与甄别（源自 xgit01/sgkrank 的排行结构）：按「身份户籍 / 快递外卖 / 车辆车主 / 社交账号 / 企业工商 / 教育学籍 / 金融贷款」七类建目录，用五维评分（数据年份、字段覆盖、验证方式、可复现证据、获取成本）排序，并给出蜜罐/钓鱼特征识别、搜索式与替代公开源。输出 SRC_…
 - **smart-contract-audit** — Use when auditing Ethereum/EVM smart contracts for reentrancy, arithmetic, access-control, and logic vulnerabilities before deployment.
-- **Splunk事件日志分析_analyzing-windows-event-logs-in-splunk** — Analyzes Windows Security, System, and Sysmon event logs in Splunk to
-- **Splunk安全日志分析_analyzing-security-logs-with-splunk** — Leverages Splunk Enterprise Security and SPL (Search Processing Language)
 - **Splunk检测规则编写_building-detection-rule-with-splunk-spl** — Build effective detection rules using Splunk Search Processing Language
 - **Splunk横向移动检测_detecting-lateral-movement-with-splunk** — Detect adversary lateral movement across networks using Splunk SPL queries
 - **USB设备连接历史分析_analyzing-usb-device-connection-history** — Correlate Windows registry keys (USBSTOR, MountedDevices), Event Logs,
@@ -2461,17 +2390,15 @@
 </details>
 
 <details open>
-<summary><b>crypto-analysis</b> · 密码学 / 隐写（38）</summary>
+<summary><b>crypto-analysis</b> · 密码学 / 隐写（31）</summary>
 
 - **13-crypto-analysis** — SSL/TLS auditing, cipher suite analysis, hash algorithm identification,
 - **AES静态数据加密_implementing-aes-encryption-for-data-at-rest** — Guides implementing AES-256 encryption in GCM mode (FIPS 197) for files and data stores at rest, covering key derivation, IV/nonce management, and authenticate…
 - **analyzing-ethereum-smart-contract-vulnerabilities** — Perform static and symbolic analysis of Solidity smart contracts using
 - **BitLocker磁盘加密_implementing-disk-encryption-with-bitlocker** — Implements full disk encryption using Microsoft BitLocker on Windows
 - **configuring-certificate-authority-with-openssl** — A Certificate Authority (CA) is the trust anchor in a PKI hierarchy, responsible for issuing, signing, and revoking digital certificates. This skill covers bui…
-- **configuring-tls-1-3-for-secure-communications** — Configures TLS 1.3 (RFC 8446) on servers, covering cipher suite and
 - **constant-time-analysis** — Detects timing side-channel vulnerabilities in cryptographic code. Use when implementing or reviewing crypto code, encountering division on secrets, secret-dep…
 - **constant-time-testing** — Constant-time testing detects timing side channels in cryptographic code. Use when auditing crypto implementations for timing vulnerabilities.
-- **EvilGinx3初始访问_performing-initial-access-with-evilginx3** — Perform authorized initial access using EvilGinx3 adversary-in-the-middle
 - **hashicorp-vault** — Manage secrets and PKI with HashiCorp Vault. Configure secret engines, authentication methods, and policies. Use when implementing centralized secrets manageme…
 - **hfh-lateral-movement** — 网络安全知识库「横向移动」分类技能包，源自 Hi-FullHouse/CyberSecurity-Skills 上游 06-横向移动-LateralMovement。覆盖以已控机器为跳板横向扩展（Pass-the-Hash、票据传递、域内移动、技术对比）、Windows 远程执行（PsExec/WMI/WinRM/S…
 - **homomorphic-encryption-audit** — Use when reviewing Fully/Partially Homomorphic Encryption implementations and their parameters for correctness, leakage, and misuse in privacy-preserving compu…
@@ -2492,20 +2419,15 @@
 - **tlsx-probe** — 使用 tlsx 进行 TLS 证书和配置分析。当需要提取 SSL/TLS 证书信息（SAN/CN）、检测 TLS 版本、加密套件、JARM/JA3 指纹、证书错误配置时使用。tlsx 是 ProjectDiscovery 出品的 TLS 探针工具。任何涉及 SSL/TLS 分析、证书信息收集、JARM 指纹的场景都应…
 - **type-juggling** — PHP type juggling and weak comparison ('==') bypass. Use when authentication, HMAC/signature checks, or token validation uses loose equality, numeric coercion,…
 - **validating-backup-integrity-for-recovery** — Validates backup integrity through cryptographic hash verification,
-- **Vault动态凭据_implementing-hashicorp-vault-dynamic-secrets** — Configures HashiCorp Vault dynamic secrets engines for database credentials,
 - **Vault密钥管理_implementing-secrets-management-with-vault** — Deploy HashiCorp Vault for centralized secrets management, covering dynamic
 - **web3-audit** — 中文触发：智能合约审计、DeFi ｜ Smart contract security audit — 10 DeFi bug
 - **wycheproof** — Wycheproof provides test vectors for validating cryptographic implementations. Use when testing crypto code for known attacks and edge cases.
-- **中间人钓鱼攻击检测_performing-adversary-in-the-middle-phishing-detection** — Detect and respond to Adversary-in-the-Middle (AiTM) phishing attacks
-- **云挖矿活动检测_detecting-cryptomining-in-cloud** — This skill teaches security teams how to detect and respond to unauthorized
-- **应用密码学审计_performing-cryptographic-audit-of-application** — A cryptographic audit systematically reviews an application's use of
-- **横向移动检测_performing-lateral-movement-detection** — Detects lateral movement techniques including Pass-the-Hash, PsExec,
 - **红队演练执行_executing-red-team-exercise** — Run a stealthy, MITRE ATT&CK-mapped adversary emulation against an organization''s
 
 </details>
 
 <details open>
-<summary><b>red-team-ops</b> · 红队行动（60）</summary>
+<summary><b>red-team-ops</b> · 红队行动（56）</summary>
 
 - **14-red-team-ops** — Authorized red team engagement planning, C2 architecture design, attack
 - **ad-domain-attack** — Active Directory 域环境攻击全链路。当目标主机在域环境中（systeminfo 显示 Domain 非 WORKGROUP）、发现 88/389/636 端口、或获取到域用户凭据时使用。覆盖域信息收集、用户枚举、Kerberoasting、AS-REP Roasting、委派攻击、ACL 滥用、DCS…
@@ -2527,7 +2449,6 @@
 - **detecting-living-off-the-land-with-lolbas** — Detect Living Off the Land Binaries (LOLBins/LOLBAS) abuse including
 - **detecting-mimikatz-execution-patterns** — Detect Mimikatz execution through command-line patterns, LSASS access signatures, binary indicators, and in-memory detection of known modules.
 - **detecting-suspicious-powershell-execution** — Detect suspicious PowerShell execution patterns including encoded commands, download cradles, AMSI bypass attempts, and constrained language mode evasion.
-- **EDR凭据转储检测_detecting-t1003-credential-dumping-with-edr** — Detect OS credential dumping (MITRE T1003) targeting LSASS memory, the SAM
 - **email-security** — Use for authorized email security review including phishing analysis, header authentication (SPF/DKIM/DMARC), BEC patterns, and mailbox token abuse research.
 - **implementing-anti-phishing-training-program** — Security awareness training is the human layer of phishing defense. An effective anti-phishing training program combines regular simulations, interactive learn…
 - **ios-redteam-pipeline** — 中文触发：iOS 逆向、IPA、越狱检测绕过 ｜ End-to-end iOS red-team pipeline — IPA
@@ -2562,16 +2483,13 @@
 - **s14-red-team-ops** — Authorized red team engagement planning, C2 architecture design, attack
 - **security-arsenal** — 中文触发：payload 大全、绕过表、字典 ｜ Security payloads, bypass tables,
 - **wmiexec横向移动_performing-lateral-movement-with-wmiexec** — Perform lateral movement across Windows networks using WMI-based remote
-- **二维码钓鱼检测_detecting-qr-code-phishing-with-email-security** — Detect and prevent QR code phishing (quishing) attacks that embed
-- **服务账户凭据轮换_performing-service-account-credential-rotation** — Automates credential rotation for service accounts across Active Directory,
 - **红队演练规划_executing-red-team-engagement-planning** — Build the foundational red team engagement plan - scope definition, Rules
 - **网络横向移动检测_detecting-lateral-movement-in-network** — Identifies lateral movement techniques in enterprise networks by analyzing
-- **钓鱼邮件头分析_analyzing-email-headers-for-phishing-investigation** — Parse and analyze email headers (Received chain, Return-Path, Message-ID)
 
 </details>
 
 <details open>
-<summary><b>blue-team-defense</b> · 蓝队防御（67）</summary>
+<summary><b>blue-team-defense</b> · 蓝队防御（56）</summary>
 
 - **15-blue-team-defense** — System hardening, detection engineering, security baseline monitoring,
 - **API认证弱点测试_testing-api-authentication-weaknesses** — Tests API authentication mechanisms for weaknesses including broken
@@ -2583,18 +2501,13 @@
 - **cms-detection** — 中文触发：识别 CMS、指纹识别、建站系统 ｜ Identify CMS, frameworks, and server
 - **configuring-microsegmentation-for-zero-trust** — Configuring Microsegmentation for Zero Trust
 - **copilot-threat-model-analyst** — Full STRIDE-A threat model analysis and incremental update skill for repositories and systems. Supports two modes：(1) Single analysis — full STRIDE-A threat mo…
-- **CrowdStrike EDR部署_deploying-edr-agent-with-crowdstrike** — Deploys and configures CrowdStrike Falcon EDR agents across enterprise
-- **CyberArk特权访问管理_implementing-privileged-access-management-with-cyberark** — Deploy CyberArk Privileged Access Management to discover, vault, rotate,
 - **Defender高级安全配置_configuring-windows-defender-advanced-settings** — Configures Microsoft Defender for Endpoint (MDE) advanced protection
-- **Delinea特权凭据管理_implementing-delinea-secret-server-for-pam** — Implements Delinea Secret Server for privileged access management,
 - **deploying-software-defined-perimeter** — Deploying Software-Defined Perimeter
 - **detecting-insider-threat-behaviors** — Detect insider threat behavioral indicators including unusual data access, off-hours activity, mass file downloads, privilege abuse, and resignation-correlated…
 - **detecting-process-hollowing-technique** — Detect process hollowing (T1055.012) by analyzing memory-mapped sections, hollowed process indicators, and parent-child process anomalies in EDR telemetry.
 - **dma-attack** — Guide for PCIe DMA threat modeling, FPGA-based memory access, and defensive implications in game security. Use this skill when researching pcileech, BAR and TL…
 - **Duo多因素认证_configuring-multi-factor-authentication-with-duo** — Deploys Cisco Duo multi-factor authentication across enterprise applications,
 - **edr-detection-tuning** — Use when tuning EDR policies and detections to reduce false positives while maintaining or improving true-positive coverage.
-- **Entra无密码认证_implementing-passwordless-auth-with-microsoft-entra** — Implements passwordless authentication using Microsoft Entra ID with
-- **FIDO2无密码认证_implementing-passwordless-authentication-with-fido2** — Deploy FIDO2/WebAuthn passwordless authentication using security keys
 - **firewall-config** — Configure iptables, nftables, and cloud firewalls. Implement network segmentation and traffic filtering. Use when securing network perimeters or implementing s…
 - **Guardicore微隔离_implementing-microsegmentation-with-guardicore** — Implements microsegmentation with Akamai Guardicore Segmentation to map
 - **hardcoded-credential-hunt** — 中文触发：硬编码密码、源码里的账号 ｜ Detect hardcoded passwords in HTML forms,
@@ -2612,10 +2525,8 @@
 - **implementing-network-intrusion-prevention-with-suricata** — Deploy and configure Suricata as a network intrusion prevention system with custom rules, Emerging Threats rulesets, and inline traffic inspection for real-tim…
 - **implementing-zero-trust-network-access-with-zscaler** — Implementing Zero Trust Network Access with Zscaler
 - **interpreting-culture-index** — Interprets Culture Index (CI) surveys, behavioral profiles, and personality assessment data. Supports individual profile interpretation, team composition analy…
-- **LDAP安全加固_configuring-ldap-security-hardening** — Hardens LDAP directory services against credential harvesting, LDAP
 - **Linux CIS基准加固_hardening-linux-endpoint-with-cis-benchmark** — Hardens Linux endpoints using CIS Benchmark recommendations for Ubuntu,
 - **linux-hardening** — Apply CIS benchmarks and secure Linux servers. Configure SSH, manage users, implement firewall rules, and enable security features. Use when hardening Linux sy…
-- **Okta SCIM供应_implementing-scim-provisioning-with-okta** — Implement automated user lifecycle provisioning and deprovisioning using
 - **origin-ip-discovery** — 中文触发：找源站 IP、绕 CDN、查真实 IP ｜ Discover origin IPs behind CDN/WAF via
 - **prove-patch** — Use when a local security patch commit needs independent scoped and three-arm proof.
 - **Purdue模型网络分段_implementing-purdue-model-network-segmentation** — Implement network segmentation based on the Purdue Enterprise Reference
@@ -2629,22 +2540,18 @@
 - **windows-hardening** — Harden Windows servers per security baselines and CIS benchmarks. Configure Group Policy, Windows Defender, and security features. Use when securing Windows Se…
 - **zero-trust** — Implement zero-trust network architecture. Configure identity-based access, micro-segmentation, and continuous verification. Use when implementing modern secur…
 - **主机入侵检测HIDS配置_configuring-host-based-intrusion-detection** — Configures host-based intrusion detection systems (HIDS) to monitor
-- **云DLP数据防泄露_implementing-cloud-dlp-for-data-protection** — Implement cloud DLP using Amazon Macie, Google Cloud DLP API, Microsoft
 - **内部威胁行为检测_detecting-insider-threat-behaviors** — Detect insider threat behavioral indicators including unusual data access,
-- **异常认证模式检测_detecting-anomalous-authentication-patterns** — Detects anomalous authentication patterns using UEBA analytics, statistical
-- **数据库PAM实施_implementing-pam-for-database-access** — Deploy privileged access management for database systems including Oracle,
 - **漏洞修复SLA设计_implementing-vulnerability-remediation-sla** — Design a vulnerability remediation SLA program covering asset tiering,
 - **特权账户发现_performing-privileged-account-discovery** — Discovers and inventories privileged accounts across enterprise infrastructure,
 - **特权账户访问审查_performing-privileged-account-access-review** — Conducts systematic reviews of privileged accounts to validate access
 - **移动API认证测试_testing-mobile-api-authentication** — Tests authentication and authorization mechanisms in mobile application
-- **端点DLP防泄露_implementing-endpoint-dlp-controls** — Implements endpoint Data Loss Prevention (DLP) controls to detect and
 - **端点漏洞修复_performing-endpoint-vulnerability-remediation** — Performs vulnerability remediation on endpoints by prioritizing CVEs
 - **零信任设备态势评估_implementing-device-posture-assessment-in-zero-trust** — Implements device posture assessment as a zero trust access control
 
 </details>
 
 <details open>
-<summary><b>ai-llm-security</b> · AI / LLM 安全（60）</summary>
+<summary><b>ai-llm-security</b> · AI / LLM 安全（58）</summary>
 
 - **16-ai-llm-security** — LLM and AI application security testing — prompt injection, jailbreak
 - **agent-security** — AI Agent 系统安全测试方法论。当目标系统使用 AI Agent 执行工具调用、多 Agent 协作、 或自主决策时触发。覆盖 OWASP Agentic AI Security Top 10 (ASI01-ASI10): 目标劫持、工具滥用、身份权限、供应链、代码执行、记忆投毒、多 Agent 通信、 级联故…
@@ -2695,8 +2602,6 @@
 - **ponytail__ponytail-review** — Quality review of a diff: bugs, security, real load, missing tests, speed, and what to delete. Each finding says what goes wrong and how to fix it.
 - **prompt-jailbreak** — AI/LLM Prompt 越狱技术。当目标系统包含 AI 聊天机器人、AI Agent 或任何基于 LLM 的对话系统时使用。覆盖角色扮演、编码绕过、多语言切换、上下文窗口攻击、逻辑链递进、系统提示覆盖等越狱方法
 - **prompt-leak** — AI/LLM 系统提示词泄露技术。当目标是基于 LLM 的应用且想获取其系统提示词、配置信息、工具列表、知识库内容时使用。AI Bug Bounty、红队评估、竞品分析的关键第一步
-- **Proofpoint邮件安全网关_implementing-proofpoint-email-security-gateway** — Deploy and configure Proofpoint Email Protection as a secure email gateway
-- **SailPoint身份治理_implementing-identity-governance-with-sailpoint** — Deploys SailPoint IdentityNow or IdentityIQ for identity governance and
 - **scope-check** — Verifies whether a target (IP, domain, URL, or system) is within the authorized scope of the current engagement before testing begins. Always run this before t…
 - **security-best-practices** — Perform language and framework specific security best-practice reviews and suggest improvements. Trigger only when the user explicitly requests security best p…
 - **security-skills-router** — 安全技能总路由：把本机 127 个安全技能按 9 类场景（代码审计／信息收集／漏洞发现／漏洞利用／隧道与横向／提权凭据／样本取证／云供应链AI／检测与合规）编排成「要干什么 → 先加载哪个技能」的对照表，并给出多技能串联的标准打法。当不确定该用哪个安全技能、或要按阶段推进一项安全工作（渗透、审计、应急、取证、合规）时…
@@ -2730,7 +2635,7 @@
 </details>
 
 <details open>
-<summary><b>ot-ics-security</b> · 工控 / OT 安全（25）</summary>
+<summary><b>ot-ics-security</b> · 工控 / OT 安全（24）</summary>
 
 - **18-ot-ics-security** — Operational Technology and industrial control system security — Purdue
 - **bugcrowd-reporting** — 中文触发：Bugcrowd 报告、VRT 分类、降级反驳 ｜ Bugcrowd-specific reporting tactics
@@ -2752,7 +2657,6 @@
 - **performing-iot-security-assessment** — Performs comprehensive security assessments of IoT devices and their
 - **pr-improver** — Runs an autonomous review-and-fix improvement loop over the current branch's changes until a PR review comes back clean, scoped mechanically to the directories…
 - **SCADA HMI安全评估_performing-scada-hmi-security-assessment** — Perform security assessments of SCADA Human-Machine Interface (HMI)
-- **SCADA系统攻击检测_detecting-attacks-on-scada-systems** — This skill covers detecting cyber attacks targeting Supervisory Control
 - **validating-tpm-measured-boot-attestation** — Verifies TPM 2.0 measured-boot integrity and remote attestation with
 - **历史服务器攻击检测_detecting-attacks-on-historian-servers** — Detect cyber attacks on OT historian servers (OSIsoft PI, Ignition, GE
 - **用户行为分析UEBA_performing-user-behavior-analytics** — Performs User and Entity Behavior Analytics (UEBA) to detect anomalous
