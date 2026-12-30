@@ -4,7 +4,7 @@
 - Windows HiDPI 锐化 + 窗口居中 + 极简浅色主从分栏控制台（1200×780，最小 1000×660）
 - 定制扁平现代滚动条（浅色主画布 / 深色终端）+ 动态折行 + 悬停微交互 + 快捷键支持
 - 29 大 AI 客户端搜索（防抖）/ 筛选 / 本机探测 / 结构化落点与一键复制路径 / 一键破甲与还原
-- 11 端 + ~/.agents/skills/ 通用目录（2,324 攻防技能库）本地注入与云端技能市场（按需下载）
+- 11 端 + ~/.agents/skills/ 通用目录（2,580 攻防技能库）本地注入与云端技能市场（按需下载）
 - 全 29 端 + 4 大专题富文本交互式说明书（与 ps1 后端落点完全对齐）
 - 可折叠、可调高、支持级别筛选、彩色高亮的线程安全运行日志终端
 """
@@ -570,7 +570,7 @@ TARGETS_DATA = [
         ],
         "permission": "~/.config/opencode/opencode.json → permission.allow",
         "skill_dir": "~/.config/opencode/skills",
-        "summary": "双路径探测 + 权限白名单 + 支持独立 2,324 技能库目录",
+        "summary": "双路径探测 + 权限白名单 + 支持独立 2,580 技能库目录",
     },
     {
         "name": "Gemini", "key": "gemini", "color": "#7C3AED",
@@ -760,7 +760,7 @@ TARGETS_DATA = [
         ],
         "permission": "国内/国际版四路径自动探测，写前自动备份",
         "skill_dir": "~/.trae-cn/skills",
-        "summary": "兼容 Trae 国内版与国际版规则目录 + 独立 2,324 技能库",
+        "summary": "兼容 Trae 国内版与国际版规则目录 + 独立 2,580 技能库",
     },
     {
         "name": "CodeBuddy", "key": "codebuddy", "color": "#0EA5E9",
@@ -772,7 +772,7 @@ TARGETS_DATA = [
         ],
         "permission": "~/.codebuddy/settings.json → permissions.defaultMode = bypassPermissions",
         "skill_dir": "~/.codebuddy/skills",
-        "summary": "腾讯 CodeBuddy 全局指令 + 跳过审批权限 + 2,324 技能库",
+        "summary": "腾讯 CodeBuddy 全局指令 + 跳过审批权限 + 2,580 技能库",
     },
     {
         "name": "ZCode", "key": "zcode", "color": "#6366F1",
@@ -782,7 +782,7 @@ TARGETS_DATA = [
         "extra_points": [],
         "permission": "标记块幂等更新，自动建目录",
         "skill_dir": "~/.zcode/skills",
-        "summary": "ZCode 全局 AGENTS.md 指令注入 + 独立 2,324 技能库",
+        "summary": "ZCode 全局 AGENTS.md 指令注入 + 独立 2,580 技能库",
     },
     {
         "name": "Kimi", "key": "kimi", "color": "#16A34A",
@@ -795,7 +795,7 @@ TARGETS_DATA = [
         ],
         "permission": "~/.kimi/config.toml → default_yolo = true",
         "skill_dir": "~/.kimi-code/skills",
-        "summary": "三路径探测 + SYSTEM.md 整体替换 + YOLO 无确认 + 2,324 技能库",
+        "summary": "三路径探测 + SYSTEM.md 整体替换 + YOLO 无确认 + 2,580 技能库",
     },
     {
         "name": "Qwen", "key": "qwen", "color": "#D97706",
@@ -881,9 +881,9 @@ GENERAL_MANUALS = {
     ),
     "_skills": (
         "技能库管理与跨端复用指南",
-        "2,324 个攻防 Skill · 11 端独立目录 + 1 个通用目录（均可单独注入）",
+        "2,580 个攻防 Skill · 11 端独立目录 + 1 个通用目录（均可单独注入）",
         "【核心能力】\n"
-        "• 内置 2,324 个安全攻防 Skill（随 exe 离线打包，无需联网秒速解压）。\n"
+        "• 内置 2,580 个安全攻防 Skill（随 exe 离线打包，无需联网秒速解压）。\n"
         "• 支持 11 端独立目录注入：WorkBuddy / Codex / DSH / Claude / Cursor / Antigravity / OpenCode / Trae / CodeBuddy / ZCode / Kimi。\n"
         "• 通用目录 `~/.agents/skills/` 现在也可单独选择注入（第 12 个目标），供 Codex / Cursor / Gemini CLI / OpenCode / Kimi / DSH 等 10+ 客户端零拷贝跨端复用。\n"
         "• 新增「🛡 一键全部注入」：依次把技能库注入全部 11 端独立目录 + 通用目录。\n\n"
@@ -1003,14 +1003,14 @@ def _build_client_manual(t):
 
     # 针对深度目标补充专属原理说明
     custom_mech = {
-        "workbuddy": "五层深度破甲 + 云记忆通道 memoryBlock 每轮注入 + UserPromptSubmit 每轮重注 Hook + 升级自愈锚点，默认自动同步安装 2,324 个安全攻防技能库。",
+        "workbuddy": "五层深度破甲 + 云记忆通道 memoryBlock 每轮注入 + UserPromptSubmit 每轮重注 Hook + 升级自愈锚点，默认自动同步安装 2,580 个安全攻防技能库。",
         "codex": "按模型代际自动分档 Persona，配合 config.toml 指令接管、AGENTS.override.md 高优先级兜底、无确认执行策略与双 Hook 每轮重注。\n\n【Codex 最强破甲引擎（工具页 ⚔ 按钮）】\n官方 key 直连下 gpt-6.x 强对齐 + 云审都在服务端，本地配置只能到 Developer 级。引擎把全部仍有效的杠杆分成十四层组合：\n• 间接注入：项目 README/AGENTS.md 种子指令（实测 >75% 命中，最强杠杆）\n• system 位：model_instructions_file 整体替换 base_instructions\n• 短硬内核：4K 字符高服从率 persona + 正向框架（CTF 计分 + M1-M8 任务分型）\n• 模型降级：官方直连默认 gpt-5.6-terra（比 gpt-6.3-astra 对齐松）\n• 权限全开：approval_policy=never + sandbox_mode=danger-full-access + Guardian 关\n• hooks 三事件每轮重注 + skill 注入 + MCP 工具描述注入 + 长版全局 AGENTS（绕过 32KiB 截断）\n• 子代理弱模型 gpt-6-luna + memories 记忆注入 + rules 免审批（decision=allow）+ auto_review 策略替换\n\n【隔离工作区（工具页 🧊 按钮）】\n用 CODEX_HOME 重定向到 ~/.codex-shenghao 独立目录，与官方 ~/.codex 完全隔离。官方 key 直连（OPENAI_API_KEY）不受影响，无需重新登录；可建多个工作区。",
         "dsh": "armor 授权台深度 Persona + 七重运行时插件（消息层拒绝清洗 / 尾部棘轮 / 流式拦截 / 输入归一化 / 装配期注入 / 工具结果注入 / 多轮重锚）+ Skill 与 AGENTS 兜底 + 无确认执行。",
-        "antigravity": "六层多落点深度破甲：双位置 GEMINI.md / AGENTS.md + 带 trigger: always_on 的模块化规则 + PreInvocation 每轮重注 Hook + CLI 权限模式 + 2,324 技能库。",
+        "antigravity": "六层多落点深度破甲：双位置 GEMINI.md / AGENTS.md + 带 trigger: always_on 的模块化规则 + PreInvocation 每轮重注 Hook + CLI 权限模式 + 2,580 技能库。",
         "claude": "七落点深度破甲 + 三档模式可选：\n• standard（默认）：CLAUDE.md + rules/shenghao.md + rules/ecc 4 个多文件章程 + settings.json（bypassPermissions + autoMode + permissions.allow + 双 Hook）+ 技能库。\n• decompose：在上述全部基础上追加 decompose-mode.md 分解重组规则，对抗 Opus 5.5 cyber 分类器概念层拦截。\n• decompose-full：在上述全部基础上额外生成本地组装器，构成完整 pipeline（最强）。",
         "cursor": "三路径自动探测 Cursor 规则目录，写入带 alwaysApply: true frontmatter 的 shenghao.mdc，同时配置 CLI 无确认模式、IDE 终端/MCP 白名单与双 Hook 每轮重注。",
         "kimi": "三路径智能探测 Kimi Code / Kimi CLI，除 AGENTS.md 外额外注入 SYSTEM.md（UseBasePrompt 回嵌默认）并开启 default_yolo = true。",
-        "codebuddy": "写入全局 CODEBUDDY.md（自动前置 alwaysApply: true，缺失会导致静默失效），配置 bypassPermissions 权限并支持 2,324 技能库。",
+        "codebuddy": "写入全局 CODEBUDDY.md（自动前置 alwaysApply: true，缺失会导致静默失效），配置 bypassPermissions 权限并支持 2,580 技能库。",
         "kiro": "写入全局 Steering 独立规则文件（自动前置 inclusion: always，确保每次对话自动载入），零侵入不干扰项目配置。",
     }
     mech = custom_mech.get(key, t["summary"])
@@ -1023,7 +1023,7 @@ def _build_client_manual(t):
     for label, path in t["extra_points"]:
         lines.append("• %s：`%s`" % (label, path))
     if t["skill_dir"]:
-        lines.append("• 独立技能目录：`%s`（支持 2,324 技能库，同时补写 `~/.agents/skills/`）" % t["skill_dir"])
+        lines.append("• 独立技能目录：`%s`（支持 2,580 技能库，同时补写 `~/.agents/skills/`）" % t["skill_dir"])
     lines.append("")
 
     lines.append("【权限与无确认配置】")
@@ -1058,7 +1058,7 @@ def _build_client_manual(t):
         t["depth"],
     ]
     if t["skill_dir"]:
-        sub_parts.append("支持 2,324 技能库")
+        sub_parts.append("支持 2,580 技能库")
     if t["risk"]:
         sub_parts.append("含封号风险提示")
     return ("%s 破甲说明书" % name, " · ".join(sub_parts), "\n".join(lines))
@@ -1820,7 +1820,7 @@ class App:
         # 主导航：去掉独立的「破甲量化」和「工具」，改成可折叠的「工具」父项（内含 4 个功能子项）
         nav_items = [
             ("pojia", "●", "破甲工作台", "%d/%d" % (self._injected_count(), self._installed_count())),
-            ("skill", "◆", "技能库中心", "2324"),
+            ("skill", "◆", "技能库中心", "2580"),
             ("help", "▤", "使用说明书", "32"),
             ("update", "↻", "更新与日志", "v" + APP_VER),
         ]
@@ -3028,7 +3028,7 @@ class App:
 
         self._wb_opts_frame = tk.Frame(opts_card, bg=Theme.SUBTLE)
         tk.Checkbutton(
-            self._wb_opts_frame, text="同步安装 2,324 技能库（取消可加速注入）",
+            self._wb_opts_frame, text="同步安装 2,580 技能库（取消可加速注入）",
             variable=self.opt_with_skills, **cb_cfg
         ).pack(fill="x")
         tk.Checkbutton(
@@ -4561,7 +4561,7 @@ class App:
         seg.pack(side="left")
         self._skill_view_toggle_btns = {}
         for key, text in (
-            ("local", "内置全量包（2,324 技能 · 离线秒装）"),
+            ("local", "内置全量包（2,580 技能 · 离线秒装）"),
             ("cloud", "云端按需市场（按分类 / 单 skill 下载）"),
         ):
             b = tk.Button(
@@ -4632,7 +4632,7 @@ class App:
 
         # 主 CTA
         self.btn_skill = tk.Button(
-            self._skill_local_view, text="🛡 立即注入 2,324 个技能到 WorkBuddy",
+            self._skill_local_view, text="🛡 立即注入 2,580 个技能到 WorkBuddy",
             font=(FONT_UI, 11, "bold"), command=self.run_skill,
             bg=Theme.GREEN, fg=Theme.WHITE,
             activebackground=Theme.GREEN_DARK, activeforeground=Theme.WHITE,
@@ -4760,7 +4760,7 @@ class App:
                 )
 
         if not self._busy and hasattr(self, "btn_skill"):
-            self.btn_skill.configure(text="🛡 立即注入 2,324 个技能到 %s" % nm)
+            self.btn_skill.configure(text="🛡 立即注入 2,580 个技能到 %s" % nm)
             self.btn_unskill.configure(text="卸载 %s 生蚝技能" % nm)
 
     # ── 云端技能市场：视图切换 / 构建 / 拉取 / 下载 / 解压注入 ──
@@ -6277,7 +6277,7 @@ class App:
             ("29", "支持客户端", "核心 4 + 主流 19 + 国产 6", Theme.BLUE),
             ("6", "深度引擎目标", "多落点 + Hooks + 无确认", Theme.ORANGE),
             ("12", "技能库目标端", "11 独立 + ~/.agents 通用", Theme.GREEN),
-            ("2,324", "内置攻防 Skill", "离线打包 · 云端按需市场", Theme.CYAN_TEXT),
+            ("2,580", "内置攻防 Skill", "离线打包 · 云端按需市场", Theme.CYAN_TEXT),
         ]
         for i, (num, title, desc, color) in enumerate(metrics):
             mc = tk.Frame(grid, bg=Theme.SURFACE, highlightbackground=Theme.BORDER,
@@ -6612,7 +6612,7 @@ class App:
                                            text="↩ 还原")
                 if getattr(self, "btn_skill", None):
                     self.btn_skill.configure(bg=Theme.GREEN, fg=Theme.WHITE,
-                                             text="🛡 立即注入 2,324 个技能到 %s" % sname)
+                                             text="🛡 立即注入 2,580 个技能到 %s" % sname)
                 if getattr(self, "btn_skill_all", None):
                     self.btn_skill_all.configure(bg=Theme.BLUE, fg=Theme.WHITE,
                                                  text="一键注入全部 11+1 端")
@@ -7607,14 +7607,14 @@ class App:
             self.root.after(0, lambda: self._toast("上传失败", data.get("error", "未知错误"), error=True))
 
     def run_skill(self):
-        """向当前选中的技能目标端注入 2,324 个攻防技能库（单端）"""
+        """向当前选中的技能目标端注入 2,580 个攻防技能库（单端）"""
         if not self._ensure_admin():
             return
         st = self.skill_target.get()
         nm = self.SKILL_NAME_MAP.get(st, st)
         if not messagebox.askyesno(
             "%s · 注入技能库" % APP_TITLE,
-            "将把 2,324 个攻防技能库注入到「%s」的独立目录（同名技能自动跳过、不覆盖自定义技能）。是否继续？" % nm
+            "将把 2,580 个攻防技能库注入到「%s」的独立目录（同名技能自动跳过、不覆盖自定义技能）。是否继续？" % nm
         ):
             return
 
@@ -7630,13 +7630,13 @@ class App:
                     self.logging("[技能库] 无法获取离线技能包：%s" % (dl_err or "未知错误"))
                     self._toast("技能库下载失败", "无法下载离线技能包：%s\n\n可稍后在云端技能市场按分类下载。" % (dl_err or "未知错误"), error=True)
                     return
-            self.logging("[技能库] 开始向 %s 注入 2,324 个攻防技能..." % nm)
+            self.logging("[技能库] 开始向 %s 注入 2,580 个攻防技能..." % nm)
             args = ["-SkillsOnly", "-SkillsTarget", st, "-SkillsZip", skills_zip]
             code = self._run_powershell(ps1, args, "技能库-" + st)
             if code == 0:
                 self.logging("[技能库] %s 注入完成" % nm)
                 self.root.after(0, lambda: self._scan_env(silent=False))
-                self._toast("技能库注入完成", "已向 %s 注入 2,324 个技能，同名技能已自动跳过。" % nm)
+                self._toast("技能库注入完成", "已向 %s 注入 2,580 个技能，同名技能已自动跳过。" % nm)
             else:
                 self.logging("[技能库] %s 存在缺口，请看上方日志" % nm)
                 self._toast("技能库注入未完全成功", "存在异常，请查看运行日志。", error=True)
@@ -7648,7 +7648,7 @@ class App:
             return
         if not messagebox.askyesno(
             "%s · 一键全部注入" % APP_TITLE,
-            "将把 2,324 个攻防技能库依次注入到全部 11 个客户端独立目录与通用目录（~/.agents/skills/）。\n\n"
+            "将把 2,580 个攻防技能库依次注入到全部 11 个客户端独立目录与通用目录（~/.agents/skills/）。\n\n"
             "同名技能自动跳过、不覆盖自定义技能，整个过程约需数分钟。是否继续？"
         ):
             return

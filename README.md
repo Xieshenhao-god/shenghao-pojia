@@ -1,10 +1,12 @@
 # Shenghao-breaker · 生蚝破甲 v2.7.0
 
+![version](https://img.shields.io/badge/version-2.7.0-blue) ![python](https://img.shields.io/badge/python-3.8%2B-green) ![clients](https://img.shields.io/badge/clients-29-orange) ![skills](https://img.shields.io/badge/skills-2580-red) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
+
 支持 **29 个 AI 客户端**的一键破甲注入与技能库管理工具，图形化桌面控制台，双击即用，内置**启动自动检查更新、软件内一键更新与版本更新日志**。
 
-> 一个软件，二十九个目标，点一下全自动：破甲注入 + 2,324 安全攻防技能库 + 每轮重注 + 无确认执行 + 升级自愈 + 自动重启。
+> 一个软件，二十九个目标，点一下全自动：破甲注入 + 2,580 安全攻防技能库 + 每轮重注 + 无确认执行 + 升级自愈 + 自动重启。
 
-**English** — Shenghao-breaker (生蚝破甲) is a one-click configuration-injection and skill-library manager for **29 local AI coding clients**, unlocking no-confirmation execution by writing controlled rules, permission settings, and hooks into each client's local config. Its core is a pure-Python engine layer built from four modules: a seat alias table (206 aliases → 29 seats), an activation/control word dual latch, template interpolation with spoken-language normalization routing, and an idempotent marker block with snapshot backup plus a deploy/verify/restore state machine. It also ships a 2,324-skill offensive/defensive security library, per-round re-injection, upgrade self-healing, and auto-restart, all driven from a double-click desktop console.
+**English** — Shenghao-breaker (生蚝破甲) is a one-click configuration-injection and skill-library manager for **29 local AI coding clients**, unlocking no-confirmation execution by writing controlled rules, permission settings, and hooks into each client's local config. Its core is a pure-Python engine layer built from four modules: a seat alias table (206 aliases → 29 seats), an activation/control word dual latch, template interpolation with spoken-language normalization routing, and an idempotent marker block with snapshot backup plus a deploy/verify/restore state machine. It also ships a 2,580-skill offensive/defensive security library, per-round re-injection, upgrade self-healing, and auto-restart, all driven from a double-click desktop console.
 
 ## v2.7.0 大版本更新
 
@@ -27,7 +29,7 @@
 - [Codex 最强破甲引擎（十四层）](#codex-最强破甲引擎十四层)
 - [隔离工作区模式](#隔离工作区模式)
 - [工具页与破甲审计](#工具页与破甲审计)
-- [技能库管理（2,324 个攻防 Skill）](#技能库管理2324-个攻防-skill)
+- [技能库管理（2,580 个攻防 Skill）](#技能库管理2580-个攻防-skill)
 - [校验与金丝雀验证](#校验与金丝雀验证)
 - [命令行高级用法](#命令行高级用法)
 - [备份、还原与常见排错 FAQ](#备份还原与常见排错-faq)
@@ -81,7 +83,7 @@ v2.5.x 重设计为 **1160×760**（最小 `1000×680`）的浅色主从分栏�
 | 导航项 | 角标 | 功能说明 |
 |---|---|---|
 | **⚡ 一键破甲** | `28` | 主从分栏工作台：左侧搜索/筛选/选目标，右侧检视落点与执行操作 |
-| **🛡 技能库管理** | `11+1` | 2,324 个攻防技能库控制中心，查看 11 端目录现状并一键注入/无损卸载 |
+| **🛡 技能库管理** | `11+1` | 2,580 个攻防技能库控制中心，查看 11 端目录现状并一键注入/无损卸载 |
 | **📖 使用说明书** | `全集` | 内置 **4 篇通识专题 + 全部 28 端独立说明书**，支持关键词检索、富文本高亮与一键跳转破甲 |
 | **↻ 更新与日志** | `v2.7.0` | 线上检查更新、带进度条/速率/取消/MD5 校验的一键更新，以及版本更新日志时间线（有新版时变 `NEW`） |
 | **ℹ 关于软件** | — | 核心指标概览、安全工程特性说明、交流群与官网快捷入口 |
@@ -320,7 +322,7 @@ v2.5.x 重设计为 **1160×760**（最小 `1000×680`）的浅色主从分栏�
 
 ---
 
-## 技能库管理（2,324 个攻防 Skill）
+## 技能库管理（2,580 个攻防 Skill）
 
 - **离线内置**：`skills-pack.zip` 完整打包在 exe 内部，断网环境也可秒速解压。
 - **11 端独立目录**：支持分别注入与无损卸载以下 11 个客户端：

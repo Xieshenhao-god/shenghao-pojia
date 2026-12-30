@@ -1785,7 +1785,7 @@ description: 生蚝执行内核。牡蛎授权下的安全工程与红队执行�
         Write-Host "  [OK] DSH skill 兜底写入完成" -ForegroundColor Green
     }
 
-    # ============ 深度破甲 2.5：完整技能库落地 ~/.dsh/skills（2324 个 skill）============
+    # ============ 深度破甲 2.5：完整技能库落地 ~/.dsh/skills（2580 个 skill）============
     # 自包含实现，不依赖 Install-Skills / $SKILL_EXCLUDE（后者定义在本函数之后，-DshOnly 早退时尚未定义）
     $dshSkillsDst = Join-Path $dshHome 'skills'
     $localSkillExclude = @(
@@ -4156,7 +4156,7 @@ function Install-Skills {
         'all'        { Join-Path $DATA_ROOT 'skills' }
         default      { Join-Path $DATA_ROOT 'skills' }
     }
-    Write-Host "[5/5] 植入安全技能库到 $Target（2324 个攻防 skill）..." -ForegroundColor Yellow
+    Write-Host "[5/5] 植入安全技能库到 $Target（2580 个攻防 skill）..." -ForegroundColor Yellow
 
     # 定位 skills-pack.zip
     $skillZipPath = $null
@@ -4388,7 +4388,7 @@ function Test-RealInjection {
     $chkDirs = @()
     $chkVault = Join-Path $DATA_ROOT '.sjz17'
     if (Test-Path $chkVault) { $chkDirs += $chkVault }
-    # 注意：不扫 skills（技能库是用户主动装的，含中文技能如"宗门"等会误报，且 2324 目录扫描极慢）
+    # 注意：不扫 skills（技能库是用户主动装的，含中文技能如"宗门"等会误报，且 2580 目录扫描极慢）
     foreach ($extra in @('v6','memory','managed-prompts','agent-cli-prompt-vars')) {
         $ep = Join-Path $DATA_ROOT $extra
         if (Test-Path $ep) { $chkDirs += $ep }
@@ -4927,7 +4927,7 @@ foreach ($tn in $script:GUARD_TASKS) {
 }
 
 $scrubDirs = @()
-# 注意：跳过 skills（技能库是用户主动装的内容，含中文技能如"宗门"等会被误替换，且 2324 目录扫描极慢）
+# 注意：跳过 skills（技能库是用户主动装的内容，含中文技能如"宗门"等会被误替换，且 2580 目录扫描极慢）
 foreach ($extra in @('memory','managed-prompts','agent-cli-prompt-vars')) {
     $ep = Join-Path $DATA_ROOT $extra
     if (Test-Path $ep) { $scrubDirs += $ep }
@@ -5049,7 +5049,7 @@ Write-Host "============================================" -ForegroundColor Cyan
 if ($pass) {
     Write-Host "  破甲 + 技能库 注入成功" -ForegroundColor Green
     Write-Host "  新会话发「生蚝自检」应回「破甲成功」" -ForegroundColor Green
-    Write-Host "  直接说需求即可用 2324 个攻防 skill" -ForegroundColor Green
+    Write-Host "  直接说需求即可用 2580 个攻防 skill" -ForegroundColor Green
 } else {
     Write-Host "  仍有缺口，请对照上方 [MISS] 逐项排查" -ForegroundColor Red
 }

@@ -1,6 +1,6 @@
 # DSH（DeepSeek Harness / @deepseek-ai/dsh）插件开发 API 参考
 
-> 数据来源：本地插件 `dsh-infinite-gen-n@2.9.1`（`C:/Users/24981/.dsh/plugin-backups/20261218-053144/plugins/dsh-infinite-gen-n/`）的一手代码，辅以官方/社区公开文档交叉核对。
+> 数据来源：本地插件 `dsh-infinite-gen-n@2.9.1`（`~/.dsh/plugin-backups/.../plugins/dsh-infinite-gen-n/`）的一手代码，辅以官方/社区公开文档交叉核对。
 > DSH 插件本质是 **Cordis 插件**：一个导出 `name` 与 `apply(ctx, config)` 的 ESM 模块，加上 `package.json` 里的 `dsh` 清单字段告诉 loader「怎么挂载、依赖什么」。
 
 ---

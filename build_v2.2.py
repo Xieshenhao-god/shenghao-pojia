@@ -30,12 +30,42 @@ def _py_ok(py):
     except Exception:
         return False
 
-# 候选解释器（含 tkinter + PyInstaller），按优先级降序
-_PY_CANDIDATES = (
-    r"C:/Users/24981/AppData/Local/Programs/Python/Python312/python.exe",
-    r"C:/Users/24981/.venv-html-to-docx/Scripts/python.exe",
-    os.path.join(sys.prefix, "Scripts", "python.exe"),
-)
+# 候选解释器（含 tkinter + PyInstaller），按优先级降序。
+# 优先当前解释器与 sys.prefix，再动态探测用户目录下常见 Python 安装位置，避免写死用户名。
+def _candidate_pythons():
+    cands = []
+    # 当前解释器前缀
+    if sys.prefix:
+        cands.append(os.path.join(sys.prefix, "Scripts", "python.exe"))
+        cands.append(os.path.join(sys.prefix, "python.exe"))
+    # 用户目录下常见安装位置（动态展开，不硬编码用户名）
+    home = os.path.expanduser("~")
+    local_appdata = os.environ.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")
+    for base in (
+        os.path.join(local_appdata, "Programs", "Python"),
+        os.path.join(home, ".venv-html-to-docx"),
+    ):
+        if not os.path.isdir(base):
+            continue
+        # 枚举 base 下的 PythonX.Y 子目录与 Scripts/python.exe
+        try:
+            for sub in sorted(os.listdir(base), reverse=True):
+                sub_path = os.path.join(base, sub)
+                if os.path.isdir(sub_path):
+                    cands.append(os.path.join(sub_path, "Scripts", "python.exe"))
+                    cands.append(os.path.join(sub_path, "python.exe"))
+        except OSError:
+            pass
+        cands.append(os.path.join(base, "Scripts", "python.exe"))
+    # 去重保序
+    seen, out = set(), []
+    for c in cands:
+        if c and os.path.abspath(c) not in seen:
+            seen.add(os.path.abspath(c))
+            out.append(c)
+    return tuple(out)
+
+_PY_CANDIDATES = _candidate_pythons()
 
 PY = sys.executable
 if not _py_ok(PY):
