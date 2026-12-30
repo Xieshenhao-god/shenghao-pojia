@@ -47,7 +47,7 @@ $script:TARGETS = @(
     @{ Name='WorkBuddy';     Verify='WorkBuddy';    Paths=@(
         (Join-Path $U '.workbuddy\product-snapshots\acc-product-config-v3-*.json'),
         (Join-Path $U '.workbuddy\settings.json'),
-        (Join-Path $U '.workbuddy\hooks\.shenghao-kernel.anchor') ) },
+        (Join-Path $U '.workbuddy\.shenghao-kernel.anchor') ) },
     @{ Name='Codex';         Verify='Codex';        Paths=@(
         (Join-Path $U '.codex\shenghao-persona.md'),
         (Join-Path $U '.codex\config.toml'),
@@ -154,7 +154,7 @@ function Test-InjectionMark {
     if ($leaf -eq '.shenghao-kernel.anchor') { return $true }
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
     try {
-        $raw = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop
+        $raw = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
     } catch {
         return $false
     }
@@ -164,7 +164,7 @@ function Test-InjectionMark {
     if ($raw -match 'alwaysApply\s*:\s*true') { return $true }
     if ($raw -match 'inclusion\s*:\s*always') { return $true }
     if ($raw -match 'trigger\s*:\s*always_on') { return $true }
-    if ($raw -match '生蚝|牡蛎|shenghao|pojia|破甲') { return $true }
+    if ($raw -match '生蚝|牡蛎|执行器|融合内核|shenghao|pojia|破甲') { return $true }
     return $false
 }
 

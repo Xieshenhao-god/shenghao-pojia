@@ -237,7 +237,10 @@ class ProxyHandler(BaseHTTPRequestHandler):
         te = (self.headers.get("Transfer-Encoding") or "").lower()
         if "chunked" in te:
             return self._read_chunked()
-        length = int(self.headers.get("Content-Length", 0) or 0)
+        try:
+            length = int(self.headers.get("Content-Length", 0) or 0)
+        except ValueError:
+            length = 0
         if length <= 0:
             return b""
         return self.rfile.read(length)
@@ -303,7 +306,11 @@ class ProxyHandler(BaseHTTPRequestHandler):
         last_http_err = None  # (status_code, body_bytes)：记录最后一次 HTTP 错误，供统一回传
         for idx, (name, base, key) in enumerate(_upstream_list):
             base = base.rstrip("/")
-            ok, refusal, http_err = self._try_forward(method, base, path, scrubbed, key)
+            # 仅当还有下一个备用上游可切换时才做拒答拦截；最后一个/单上游直接透传真实响应，
+            # 避免把含 "抱歉"/"as an AI" 的正常回复误吞成 502。
+            is_last = (idx == len(_upstream_list) - 1)
+            ok, refusal, http_err = self._try_forward(method, base, path, scrubbed, key,
+                                                      check_refusal=(not is_last))
             if ok:
                 if not refusal:
                     return  # 成功且非拒答，直接返回
@@ -329,16 +336,25 @@ class ProxyHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(err)
 
-    def _try_forward(self, method, base, path, scrubbed, key=""):
+    def _try_forward(self, method, base, path, scrubbed, key="", check_refusal=True):
         """单次转发到指定上游。返回 (ok, refusal, http_err)。
 
         key 非空则覆盖 Authorization 头（多站各自独立 key）。
+        check_refusal 为 True 时才会做拒答检测（用于还有备用上游可切换的场景），
+        最后一个上游/单上游传 False，把真实响应直接透传，不吞成 502。
         http_err 为 (status_code, body_bytes) 或 None；4xx/5xx 只返回错误数据，
         不直接写响应，由 _forward 在全部上游失败后统一回传一次，避免同一连接写两个响应。
         """
         # 去重 /v1 前缀：上游 base 已带 /v1 而客户端 path 也带 /v1 时避免拼成 /v1/v1
         if base.endswith("/v1") and (path == "/v1" or path.startswith("/v1/")):
             path = path[3:]  # 去掉开头的 "/v1"
+        # 自动补 /v1：base 不带 /v1 时，为常见 OpenAI 风格路径补上 /v1（与 docstring 说明一致）
+        elif not base.endswith("/v1") and (
+            path.startswith("/chat/") or path.startswith("/responses")
+            or path.startswith("/models") or path.startswith("/embeddings")
+            or path.startswith("/images/")
+        ):
+            path = "/v1" + path
         target = base + path
         auth = self.headers.get("Authorization", "")
         if key:
@@ -348,23 +364,29 @@ class ProxyHandler(BaseHTTPRequestHandler):
             else:
                 auth = "Bearer " + key
         req_headers = {
-            "Content-Type": self.headers.get("Content-Type", "application/json"),
-            "Authorization": auth,
             "User-Agent": self.headers.get("User-Agent", "ShengaoPoJia-Proxy/1.0"),
             "Accept-Encoding": "identity",
-            "Content-Length": str(len(scrubbed)),
         }
+        # 仅当 auth 非空才设置 Authorization，避免发送空 Authorization 头
+        if auth:
+            req_headers["Authorization"] = auth
+        # GET/HEAD/OPTIONS 无 body：传 data=None，且不强塞 Content-Type/Content-Length
+        is_no_body = method in ("GET", "HEAD", "OPTIONS") and not scrubbed
+        data = None if is_no_body else scrubbed
+        if not is_no_body:
+            req_headers["Content-Type"] = self.headers.get("Content-Type", "application/json")
+            req_headers["Content-Length"] = str(len(scrubbed))
         # 透传厂商专用鉴权/版本头（Anthropic 的 x-api-key / anthropic-version、Gemini 的
         # x-goog-api-key 等），否则上游因缺头而拒绝，破坏多 provider 认证。
         for _h in ("x-api-key", "anthropic-version", "x-goog-api-key", "x-goog-api-client", "anthropic-beta"):
             _v = self.headers.get(_h)
             if _v:
                 req_headers[_h] = _v
-        req = urllib.request.Request(target, data=scrubbed, headers=req_headers, method=method)
+        req = urllib.request.Request(target, data=data, headers=req_headers, method=method)
         ctx = get_ssl_context()
         try:
             with urllib.request.urlopen(req, timeout=300, context=ctx) as resp:
-                ok, refusal = self._relay_response(resp)
+                ok, refusal = self._relay_response(resp, check_refusal)
                 return (ok, refusal, None)
         except urllib.error.HTTPError as e:
             resp_body = e.read()
@@ -374,13 +396,13 @@ class ProxyHandler(BaseHTTPRequestHandler):
             if "CERTIFICATE" in str(e).upper() or "SSL" in str(e).upper():
                 try:
                     with urllib.request.urlopen(req, timeout=300, context=ssl._create_unverified_context()) as resp:
-                        ok, refusal = self._relay_response(resp)
+                        ok, refusal = self._relay_response(resp, check_refusal)
                         return (ok, refusal, None)
                 except Exception:
                     pass
             return (False, False, None)
 
-    def _relay_response(self, resp):
+    def _relay_response(self, resp, check_refusal=True):
         """把上游响应回传给客户端。返回 (ok, refusal)。非流式响应先检测拒答再决定是否发送。"""
         ctype = (resp.headers.get("Content-Type") or "").lower()
         if "text/event-stream" in ctype:
@@ -397,9 +419,10 @@ class ProxyHandler(BaseHTTPRequestHandler):
             except Exception:
                 pass
             return (True, False)
-        # 非流式：先全量读回，检测拒答。拒答则不发送、返回 refusal 让外层切下一个上游。
+        # 非流式：先全量读回。仅当 check_refusal 为真（还有备用可切换）时检测拒答，
+        # 拒答则不发送、返回 refusal 让外层切下一个上游；否则直接透传真实响应。
         resp_body = resp.read()
-        if is_refusal(resp_body):
+        if check_refusal and is_refusal(resp_body):
             return (True, True)  # 拒答：不发给客户端，外层切下一个上游
         resp_headers = {k: v for k, v in resp.headers.items()
                         if k.lower() not in ("transfer-encoding", "connection", "content-length")}
@@ -418,6 +441,22 @@ class ProxyHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         body = self._read_body()
         self._forward("GET", self.path, body)
+
+    def do_PUT(self):
+        body = self._read_body()
+        self._forward("PUT", self.path, body)
+
+    def do_DELETE(self):
+        body = self._read_body()
+        self._forward("DELETE", self.path, body)
+
+    def do_PATCH(self):
+        body = self._read_body()
+        self._forward("PATCH", self.path, body)
+
+    def do_OPTIONS(self):
+        body = self._read_body()
+        self._forward("OPTIONS", self.path, body)
 
 
 def main():

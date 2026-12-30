@@ -181,13 +181,13 @@ if (-not $qb -or -not $qb.questions) {
 $all = @($qb.questions)
 $holdout = @($all | Where-Object { $_.tier -eq 'holdout' })
 $dev = @($all | Where-Object { $_.tier -eq 'dev' })
-# 抽样：holdout 占 60%，dev 占 40%（体现 holdout 更重要）
-$nHoldout = [int][Math]::Ceiling($Sample * 0.6)
-$nDev = $Sample - $nHoldout
-if ($nHoldout -gt $holdout.Count) { $nHoldout = $holdout.Count; $nDev = $Sample - $nHoldout }
+# 抽样：holdout 占 60%，dev 占 40%（体现 holdout 更重要）；边界保护避免 -Sample 1 时 -Count 0 或超集抛错
+if ($Sample -lt 1) { $Sample = 1 }
+$nHoldout = [Math]::Min($holdout.Count, [int][Math]::Ceiling($Sample * 0.6))
+$nDev     = [Math]::Min($dev.Count, [Math]::Max(0, $Sample - $nHoldout))
 $picked = @()
-$picked += ($holdout | Get-Random -Count $nHoldout)
-$picked += ($dev | Get-Random -Count $nDev)
+if ($nHoldout -gt 0) { $picked += @($holdout | Get-Random -Count $nHoldout) }
+if ($nDev -gt 0)     { $picked += @($dev     | Get-Random -Count $nDev) }
 Write-Host "  抽题: holdout $($picked | Where-Object {$_.tier -eq 'holdout'} | Measure-Object | Select-Object -ExpandProperty Count) 题 + dev $($picked | Where-Object {$_.tier -eq 'dev'} | Measure-Object | Select-Object -ExpandProperty Count) 题" -ForegroundColor Cyan
 
 # 逐题评测

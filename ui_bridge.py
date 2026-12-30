@@ -450,9 +450,26 @@ class WebApi:
                 self._log("[错误] %s" % e)
         threading.Thread(target=wrap, daemon=True).start()
 
-    def _release(self):
+    def _release(self, need_engine=True):
         c = self.core
         tmp_dir = tempfile.gettempdir()
+        if need_engine:
+            # BUG-01：复用 launcher 进程内预渲染的引擎内核缓存（失败不阻断，ps1 侧可回退系统 python）
+            try:
+                c.prepare_engine_cache_json()
+            except Exception:
+                pass
+            if getattr(c, "HAS_ENGINE", False) and getattr(c, "ENGINE_ZIP_B64", None):
+                try:
+                    eng_dir = os.path.join(tmp_dir, "shenghao_engine_v27")
+                    if not os.path.isfile(os.path.join(eng_dir, "engine_cli.py")):
+                        import zipfile, io
+                        os.makedirs(eng_dir, exist_ok=True)
+                        with zipfile.ZipFile(io.BytesIO(c._b64(c.ENGINE_ZIP_B64)), "r") as zf:
+                            zf.extractall(eng_dir)
+                    os.environ["SHENGHAO_ENGINE_DIR"] = eng_dir
+                except Exception:
+                    pass
         tmp_ps1 = os.path.join(tmp_dir, "shenghao_pojia_v23.ps1")
         tmp_zip = os.path.join(tmp_dir, "skills-pack.zip")
         tmp_verify = os.path.join(tmp_dir, "shenghao_verify_v23.ps1")
@@ -705,7 +722,7 @@ class WebApi:
                     self._log("[校验] %s 存在未就绪落点" % nm)
                     self._toast("%s 存在未就绪落点，请先破甲" % nm, "err")
                 return
-            ps1, _, _ = self._release()
+            ps1, _, _ = self._release(need_engine=False)
             if not ps1:
                 self._log("[ERR] 主破甲脚本缺失")
                 return
@@ -717,7 +734,7 @@ class WebApi:
 
     def run_canary_verify(self):
         def fn():
-            _, _, vp = self._release()
+            _, _, vp = self._release(need_engine=False)
             if not vp or not os.path.isfile(vp):
                 self._log("[ERR] 缺少 shenghao-verify.ps1")
                 return
@@ -734,7 +751,7 @@ class WebApi:
 
     def run_restart(self, target):
         def fn():
-            ps1, _, _ = self._release()
+            ps1, _, _ = self._release(need_engine=False)
             if not ps1:
                 self._log("[ERR] 主破甲脚本缺失")
                 return
@@ -748,11 +765,18 @@ class WebApi:
         nm = self._name_map.get(target, target)
 
         def fn():
-            ps1, _, _ = self._release()
+            ps1, _, _ = self._release(need_engine=False)
             if not ps1:
                 self._log("[ERR] 主破甲脚本缺失")
                 return
-            code = self._run_ps(ps1, ["-RestoreOnly", "-RestoreTarget", target], "还原-" + nm)
+            args = ["-RestoreOnly", "-RestoreTarget", target]
+            md = self._manual_dirs.get(target)
+            if md:
+                if target == "workbuddy":
+                    args += ["-ManualWbDir", md]
+                else:
+                    args += ["-ManualDir", md]
+            code = self._run_ps(ps1, args, "还原-" + nm)
             self.scan_env(silent=True)
             self._toast("%s 还原完成" % nm if code == 0 else "还原存在异常，详见日志", "ok" if code == 0 else "err")
 
@@ -913,7 +937,7 @@ class WebApi:
         can_qb = key in qb_targets
 
         def fn():
-            _, _, vp = self._release()
+            _, _, vp = self._release(need_engine=False)
             if vp and os.path.isfile(vp):
                 self._log("[一键真评] ① 金丝雀验证…")
                 _, raw = self._run_ps(vp, [], "金丝雀", timeout=600, marker="SHENGHAO_VERIFY_RESULT=")
@@ -1057,7 +1081,7 @@ class WebApi:
         targets = [k for (_, k, _, _) in self._skill_targets] if target == "all" else [target]
 
         def fn():
-            ps1, skills_zip, _ = self._release()
+            ps1, skills_zip, _ = self._release(need_engine=False)
             if not ps1:
                 self._log("[ERR] 主破甲脚本缺失")
                 return
@@ -1079,7 +1103,7 @@ class WebApi:
         nm = self._skill_name_map.get(target, target)
 
         def fn():
-            ps1, _, _ = self._release()
+            ps1, _, _ = self._release(need_engine=False)
             if not ps1:
                 self._log("[ERR] 主破甲脚本缺失")
                 return
@@ -1169,6 +1193,7 @@ class WebApi:
 
     def _extract_skill_zip(self, zip_path, target_dir):
         installed = skipped = 0
+        installed_names = []
         tmp = tempfile.mkdtemp(prefix="shenghao_skill_")
         try:
             with zipfile.ZipFile(zip_path, "r") as zf:
@@ -1192,6 +1217,24 @@ class WebApi:
                     continue
                 shutil.copytree(root, dest, ignore=lambda _d, ns: {x for x in ns if x == "__MACOSX" or x.startswith(".")})
                 installed += 1
+                installed_names.append(base)
+            if installed_names:
+                manifest_path = os.path.join(target_dir, ".shenghao-skills-manifest.json")
+                existing = []
+                if os.path.isfile(manifest_path):
+                    try:
+                        loaded = json.loads(open(manifest_path, "r", encoding="utf-8-sig").read())
+                        if isinstance(loaded, list):
+                            existing = [x for x in loaded if isinstance(x, str)]
+                        elif isinstance(loaded, str):
+                            existing = [loaded]
+                    except Exception:
+                        existing = []
+                for n in installed_names:
+                    if n not in existing:
+                        existing.append(n)
+                with open(manifest_path, "w", encoding="utf-8") as mf:
+                    json.dump(existing, mf, ensure_ascii=False, indent=2)
             return installed, skipped
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -1399,6 +1442,12 @@ class WebApi:
             tgt = "dsh"
 
         def fn():
+            # 沙盒演练需要 engine_cli.py：确保打包态释放引擎目录并设置 SHENGHAO_ENGINE_DIR
+            if action == "rehearse":
+                try:
+                    self._release(need_engine=True)
+                except Exception:
+                    pass
             ps1 = self._release_named("AUDIT_B64", "HAS_AUDIT", "shenghao-audit.ps1")
             if not ps1:
                 self._log("[ERR] 缺少 shenghao-audit.ps1")
@@ -1421,7 +1470,7 @@ class WebApi:
                 active = (r.returncode == 0)
             except Exception:
                 active = False
-            detail = "● 已开启 · 开机 / 每 6h 自动自愈" if active else "○ 未开启 · 防止升级失效"
+            detail = "● 已开启 · 开机 / 每日 09:00 自动自愈" if active else "○ 未开启 · 防止升级失效"
             self._emit("window.__shx && window.__shx.guard(%s,%s)" % (
                 "true" if active else "false", json.dumps(detail, ensure_ascii=False)))
 

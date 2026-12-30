@@ -4,14 +4,14 @@
 ;       或由 publish_release.py 自动传入 /DMyAppVersion=x.y.z /DSrcDir=...
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.7.0"
+  #define MyAppVersion "2.7.1"
 #endif
 #define MyAppName "生蚝破甲"
 #define MyAppPublisher "生蚝网络"
 #define MyAppInstalledExe "生蚝破甲.exe"
 #ifndef SrcDir
   #ifndef SrcExe
-    #define SrcDir "D:\生蚝\生蚝破甲4\dist\生蚝破甲-v" + MyAppVersion + "-dir"
+    #define SrcDir SourcePath + "\dist\生蚝破甲-v" + MyAppVersion + "-dir"
   #endif
 #endif
 
@@ -24,7 +24,7 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\生蚝破甲
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
-SetupIconFile=D:\生蚝\生蚝破甲4\policy\生蚝破甲.ico
+SetupIconFile=policy\生蚝破甲.ico
 UninstallDisplayIcon={app}\{#MyAppInstalledExe}
 ArchitecturesAllowed=x64compatible
 Compression=lzma2/max
@@ -36,7 +36,7 @@ WizardStyle=modern
 ShowLanguageDialog=no
 DisableDirPage=no
 OutputBaseFilename=生蚝破甲-v{#MyAppVersion}-Setup
-OutputDir=D:\生蚝\生蚝破甲4\dist
+OutputDir=dist
 
 [Languages]
 Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"

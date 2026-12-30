@@ -49,6 +49,28 @@ def _normalize_target_key(target):
     except Exception:
         return target
 
+
+def prepare_engine_cache_json():
+    """在当前 Python/PyInstaller 进程内直接渲染全部 29 席位内核并落盘 JSON，
+    通过 SHENGHAO_ENGINE_CACHE_JSON 环境变量传给 ps1，彻底不依赖目标机系统 Python。"""
+    try:
+        from engine.seat_alias import SEAT_KEYS
+        from engine import render_seat_pack
+        cache_path = os.path.join(tempfile.gettempdir(), "shenghao_engine_cache.json")
+        data = {}
+        for seat in SEAT_KEYS:
+            try:
+                data[seat] = render_seat_pack(seat)
+            except Exception:
+                data[seat] = ""
+        with open(cache_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.environ["SHENGHAO_ENGINE_CACHE_JSON"] = cache_path
+        return cache_path
+    except Exception:
+        return None
+
+
 # 内嵌数据（build 时由 _embedded.py 注入）
 try:
     from _embedded import PS1_B64, ZIP_B64, HAS_ZIP, LOGO_B64
@@ -6737,6 +6759,12 @@ class App:
         tmp_verify = os.path.join(tmp_dir, "shenghao_verify_v23.ps1")
         tmp_guard = os.path.join(tmp_dir, "shenghao-guard.ps1")
 
+        # BUG-01：进程内预渲染全部席位内核并落盘 JSON，供 ps1「优先级 1」读取，规避系统 python 依赖
+        try:
+            prepare_engine_cache_json()
+        except Exception:
+            pass
+
         if PS1_B64:
             with open(tmp_ps1, "wb") as f:
                 f.write(_b64(PS1_B64))
@@ -7721,6 +7749,12 @@ class App:
         ):
             return
         args = ["-RestoreOnly", "-RestoreTarget", rt]
+        md = self._manual_dirs.get(rt)
+        if md:
+            if rt == "workbuddy":
+                args += ["-ManualWbDir", md]
+            else:
+                args += ["-ManualDir", md]
 
         def fn():
             ps1, _, _ = self._release()

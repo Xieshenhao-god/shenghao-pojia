@@ -1,7 +1,7 @@
 ﻿# ============================================================
 #  生蚝技能库 · 一键安装（方案 B · 独立安装器）
 #  把 artex-skills-pack 安全技能库植入 WorkBuddy 用户级 skills 目录
-#  让破甲后的「生蚝」一键加载 2324 个攻防 skill
+#  让破甲后的「生蚝」一键加载 2580+ 个攻防 skill
 #
 #  纯 PowerShell 5.1，零外部依赖
 #  依赖：本机已装 Python（3.8+，用于解压 zip 并过滤）
@@ -137,7 +137,7 @@ $pyScript = Join-Path $env:TEMP "shenghao-skill-install.py"
 $excludeJson = ($EXCLUDE | ConvertTo-Json -Compress)
 $pyCode = @"
 # -*- coding: utf-8 -*-
-import zipfile, os, sys, shutil
+import zipfile, os, sys, shutil, json
 
 ZIP = r"$zipPath"
 DST = r"$SKILLS_DIR"
@@ -152,6 +152,7 @@ def is_excluded(name):
 installed = 0
 skipped = 0
 excluded = 0
+installed_names = []
 
 with zipfile.ZipFile(ZIP) as z:
     names = z.namelist()
@@ -189,6 +190,23 @@ with zipfile.ZipFile(ZIP) as z:
                 with z.open(member) as src, open(target, 'wb') as dst:
                     shutil.copyfileobj(src, dst)
         installed += 1
+        installed_names.append(sd)
+
+# 合并去重写回 .shenghao-skills-manifest.json（UTF-8 JSON 数组）
+manifest_path = os.path.join(DST, ".shenghao-skills-manifest.json")
+existing = []
+try:
+    if os.path.isfile(manifest_path):
+        with open(manifest_path, "r", encoding="utf-8") as mf:
+            existing = json.load(mf)
+        if not isinstance(existing, list):
+            existing = []
+except Exception:
+    existing = []
+merged = sorted(set(list(existing) + installed_names))
+with open(manifest_path, "w", encoding="utf-8") as mf:
+    json.dump(merged, mf, ensure_ascii=False)
+print("MANIFEST=%d" % len(merged))
 
 print("INSTALLED=%d" % installed)
 print("SKIPPED=%d" % skipped)

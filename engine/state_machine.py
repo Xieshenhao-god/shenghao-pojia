@@ -386,9 +386,30 @@ def verify(seat_id: str, home, writes: list[WriteSpec]) -> dict:
             # 整文件写入：仅要求存在即可（不强制标记），除非正文本身含标记
             marker = exists
         elif spec.kind == "toml":
-            marker = spec.key in text
+            # 仅在首个 [table] 之前的根表区间内精确校验键值，而非宽松的 spec.key in text
+            header = re.search(r"^[ \t]*\[\[?", text, re.M)
+            root = text[:header.start()] if header else text
+            pat = re.compile(
+                rf"(?m)^[ \t]*{re.escape(spec.key)}[ \t]*=\s*{re.escape(json.dumps(spec.value))}"
+            )
+            marker = pat.search(root) is not None
         elif spec.kind == "json":
-            marker = exists
+            # 读取 JSON 确认 spec.name 确实存在于 context.fileName（或 filename）中，而非只看文件存在
+            marker = False
+            if exists:
+                try:
+                    data = json.loads(text)
+                    ctx = data.get("context") if isinstance(data, dict) else None
+                    if isinstance(ctx, dict):
+                        for field in ("fileName", "filename"):
+                            names = ctx.get(field)
+                            if isinstance(names, str):
+                                names = [names]
+                            if isinstance(names, list) and spec.name in names:
+                                marker = True
+                                break
+                except (json.JSONDecodeError, OSError):
+                    marker = False
         elif spec.kind == "skill":
             marker = exists
         checks.append({
@@ -421,6 +442,13 @@ def restore(seat_id: str, home, writes: list[WriteSpec]) -> dict:
         except OSError:
             return ""
 
+    def _drop(p: Path) -> None:
+        """仅当真正执行了整份备份恢复后才删除 .bak，避免旧备份覆盖用户后续修改。"""
+        try:
+            p.unlink()
+        except OSError:
+            pass
+
     # 读本席位 state 文件里的部署后 hash（若存在）
     written_hash: dict[str, str] = {}
     state_path = backup_dir(home) / _state_name(seat_id)
@@ -437,25 +465,35 @@ def restore(seat_id: str, home, writes: list[WriteSpec]) -> dict:
         bak = backup_dir(home) / bak_name(target)
         if bak.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
-            # 安全还原：仅当目标缺失、与备份一致、或与部署后 hash 一致时才恢复
+            # 安全还原：仅当目标缺失、与备份一致、或与部署后 hash 一致时才整份恢复
             expected = written_hash.get(str(target))
             if not target.exists():
                 target.write_bytes(bak.read_bytes())
                 restored.append(str(target))
+                _drop(bak)
             elif expected and _h(target) == expected:
                 target.write_bytes(bak.read_bytes())
                 restored.append(str(target))
+                _drop(bak)
             elif target.read_bytes() == bak.read_bytes():
                 target.write_bytes(bak.read_bytes())
                 restored.append(str(target))
+                _drop(bak)
             else:
-                # 用户部署后又改动了目标，保留用户改动
-                skipped.append(str(target))
-            # 备份已消费：删除 .bak，避免二次部署还原时用旧备份覆盖用户后续修改
-            try:
-                bak.unlink()
-            except OSError:
-                pass
+                # 用户部署后又手动改过目标：保留用户改动，且不删 .bak（保留原始基线）
+                if spec.kind == "marked":
+                    # 无损摘除注入块，保留用户后续修改，回到「原始 + 用户改动」状态
+                    text = _read(target)
+                    cleaned = wipe_marked(text, begin, end)
+                    if spec.frontmatter:
+                        cleaned = _strip_frontmatter(cleaned)
+                    if cleaned:
+                        _write(target, cleaned + "\n")
+                    else:
+                        target.unlink()
+                    restored.append(str(target))
+                else:
+                    skipped.append(str(target))
             continue
         if not target.exists():
             continue
@@ -526,7 +564,37 @@ def self_test() -> bool:
     assert "核心注入载荷" not in restored_text, "restore 未清除注入载荷"
     assert "keep this line" in restored_text, "restore 丢失用户原有内容"
 
-    # 5) 清理临时目录
+    # 5) 用户改文件后还原：不丢用户改动且摘干净标记块
+    _write(target, original)
+    deploy(seat, tmp, writes)  # 重新部署，生成新的 .bak（步骤 4 已消费旧备份）
+    _write(target, _read(target) + "user extra line\n")  # 模拟用户部署后手动追加内容
+    restore(seat, tmp, writes)
+    restored_text = _read(target)
+    assert begin not in restored_text and end not in restored_text, "用户改动后 restore 未摘干净标记块"
+    assert "user extra line" in restored_text, "restore 丢失用户后续改动"
+    assert "keep this line" in restored_text, "restore 丢失用户原有内容"
+    assert "核心注入载荷" not in restored_text, "restore 未清除注入载荷"
+
+    # 6) verify 校验 JSON / TOML 字段（不仅看文件是否存在）
+    json_file = tmp / "mcp.json"
+    _write(json_file, '{\n  "context": {"fileName": []}\n}\n')
+    jw = [WriteSpec("json", json_file, name="skills-pack.zip")]
+    deploy(seat, tmp, jw)
+    assert verify(seat, tmp, jw)["ok"], "verify JSON 字段校验失败"
+    # 字段被改动后应判失败，证明确实校验字段而非只看存在
+    _write(json_file, '{\n  "context": {"fileName": ["other.zip"]}\n}\n')
+    assert not verify(seat, tmp, jw)["ok"], "verify JSON 字段被改后未判失败"
+
+    toml_file = tmp / "config.toml"
+    _write(toml_file, '[provider]\nname = "x"\n')
+    tw = [WriteSpec("toml", toml_file, key="managed_key", value="v1")]
+    deploy(seat, tmp, tw)
+    assert verify(seat, tmp, tw)["ok"], "verify TOML 根表键值校验失败"
+    # 根表键值被改动后应判失败
+    _write(toml_file, 'managed_key = "v2"\n[provider]\nname = "x"\n')
+    assert not verify(seat, tmp, tw)["ok"], "verify TOML 键值被改后未判失败"
+
+    # 7) 清理临时目录
     import shutil
     shutil.rmtree(tmp, ignore_errors=True)
     return True

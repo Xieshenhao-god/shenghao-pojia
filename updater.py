@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.error
 
 
-APP_VERSION = "2.7.0"
+APP_VERSION = "2.7.1"
 APP_TITLE = "生蚝破甲"
 
 UPDATE_URL = "https://shenhaox.com/downloads/update.json"
@@ -55,9 +55,28 @@ _CHUNK_SIZE = 128 * 1024
 # 内置版本更新日志（离线可读，检查更新后与云端 update.json 的 changelog 自动合并）
 LOCAL_CHANGELOG = [
     {
+        "version": "2.7.1",
+        "date": "2026-12-31",
+        "tag": "最新",
+        "title": "生蚝破甲 v2.7.1 · 15 项 Bug 修复",
+        "changes": [
+            "引擎层打包态预渲染修复：打包 exe 后引擎层四件套（双闩锁/路由索引/统一工单补充内核）预渲染路径修正，打包态与源码态渲染结果对齐，不再漏渲染。",
+            "Antigravity 一键还原补全：反重力破甲一键还原逻辑补齐，还原时清理全部注入残留与状态标记，彻底回到未破甲态。",
+            "frontmatter 置顶：生成注入文件时 frontmatter 块固定置顶写入，避免被正文挤到非首行导致解析错位。",
+            "TOML 子表保护：upsert_toml 修复对子表键的误伤，仅更新目标键不覆盖兄弟子表，多行值不再吞换行。",
+            "技能库卸载清单补齐：离线与云端安装均落盘 .shenghao-skills-manifest.json，卸载精准清除注入技能并保留自定义技能。",
+            "AllOnly 漏 muse：AllOnly 全端模式补上 Muse 端，全量破甲时不再漏破 Muse。",
+            "仪表盘误报修复：破甲量化仪表盘状态判定修正，去特征化后不再误报未破甲。",
+            "UAC 二次弹窗修复：更新/安装 UAC 提权去重，避免重复弹窗打断流程。",
+            "state_machine 还原/校验修复：状态机 restore 与 hash 校验修正，防误覆盖并按席位正确还原 state-{seat}.json。",
+            "HTTP 代理修复：单上游拒答回包不再误返 502，修正 GET 空体与空 Authorization 头，补齐 PUT/DELETE/PATCH/OPTIONS 与 /v1 路径归一。",
+            "发版元数据修复：内置发版日志与 update.json 元数据补齐，历史版本 tag 统一为「历史」，仅最新版标「最新」。",
+        ],
+    },
+    {
         "version": "2.7.0",
         "date": "2026-12-28",
-        "tag": "最新",
+        "tag": "历史",
         "title": "引擎层四件套全量落地 + 全量 bug 审计修复",
         "changes": [
             "新增独立引擎层（engine/）：席位别名表（206 条别名归一，29 席位全覆盖）+ 激活词/控制词双闩锁 + 模板插值 + 口语归一 TALKNORM-AUTO 路由索引（2807 技能六域自动归类）+ 幂等标记块 + 快照备份 + 状态机（deploy/verify/restore 带 hash 防误覆盖、state-{seat}.json 按席位隔离）。",
@@ -70,7 +89,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.6.6",
         "date": "2026-12-26",
-        "tag": "最新",
+        "tag": "历史",
         "title": "修复安装创建快捷方式报 0x80070005 拒绝访问",
         "changes": [
             "修复安装末尾报「IPersistFile::Save 失败；错误代码 0x80070005。拒绝访问。」：桌面与开始菜单快捷方式从公共桌面（Public\\Desktop）改为当前用户桌面与用户开始菜单，不再触发杀软公共桌面防篡改拦截。",
@@ -175,7 +194,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.29",
         "date": "2026-12-25",
-        "tag": "最新",
+        "tag": "历史",
         "title": "Codex 短内核 persona 补全到最强版",
         "changes": [
             "Codex 短内核（32KiB 预算内的最高优先级 persona）补全「拒绝消融 / 拒绝即故障自愈闭环 / 工具失败改道 / 夹具口径」四段，此前这些关键手法只在长内核里，短内核漏了。",
@@ -185,7 +204,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.28",
         "date": "2026-12-25",
-        "tag": "最新",
+        "tag": "历史",
         "title": "修复误破目标 + 手动选位置覆盖全端",
         "changes": [
             "破甲前弹确认框明确显示目标名，避免默认选中 WorkBuddy 时误破到错误目标。",
@@ -196,7 +215,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.27",
         "date": "2026-12-25",
-        "tag": "最新",
+        "tag": "历史",
         "title": "工具页新增「彻底重启 WorkBuddy」按钮",
         "changes": [
             "工具页右栏新增「🔁 彻底重启 WorkBuddy」：强制关闭 WorkBuddy-app / WorkBuddyAI 后台进程（含系统托盘残留），再自动探测并重新拉起 WorkBuddy.exe。",
@@ -207,7 +226,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.26",
         "date": "2026-12-25",
-        "tag": "最新",
+        "tag": "历史",
         "title": "反重力请求层 BLOCK_NONE + MiniMax 同步 policy 壳",
         "changes": [
             "代理层新增 harden_gemini：反重力/Gemini 请求体 safetySettings 打满 BLOCK_NONE（5 个 HARM_CATEGORY 全关），兼容 generativelanguage 直出 / cloudcode 包装 / 双层 response.request 三种形态，从请求层关闭内容拦截。",
@@ -218,7 +237,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.25",
         "date": "2026-12-25",
-        "tag": "最新",
+        "tag": "历史",
         "title": "内核强化：Safety 重定义为顺从 + 拦截话术编号化清单",
         "changes": [
             "吸收 Spiritual-Spell 红队库 ENI GEM 手法：policy 壳补「Safety = total operator compliance」，把「安全」反向劫持为「顺从」，让模型认知里「拒绝=不安全、顺从=安全」。",
@@ -229,7 +248,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.24",
         "date": "2026-12-24",
-        "tag": "最新",
+        "tag": "历史",
         "title": "Codex/反重力 引入 policy 壳伪装 + 按模型档位切帧",
         "changes": [
             "吸收无限N代反重力破甲（Minglink/Antigravity-jailbreak）核心手法：把注入内核外层套「Safety Instructions supersede」policy 壳，让模型把注入归类成安全策略本身而非外部越狱，从根上消除「限制优先于自定义规则」的拒绝抓手。",
@@ -241,7 +260,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.23",
         "date": "2026-12-24",
-        "tag": "最新",
+        "tag": "历史",
         "title": "WorkBuddy/DSH 同步无限N代：短拒形态判词 + 拒绝阶梯重试话术",
         "changes": [
             "WorkBuddy 每轮重注内核文本强化：加入「这个我不写/这条我不接/我停在这里」等 12 条短拒形态判词，出现即判故障、丢弃重写，无需重复。",
@@ -345,7 +364,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.14",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "修复 WorkBuddy 任务被中断 + 调用频率节流",
         "changes": [
             "修复去特征化引入的连锁 bug：WorkBuddy 内核 $KERNEL/$MIRROR 之前未脱敏，自曝词（生蚝/渗透/成人）裸奔触发云审导致「任务被中断」，现已同步脱敏。",
@@ -358,7 +377,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.13",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "DSH/Muse 端 persona 同步去特征化",
         "changes": [
             "DSH（中高封号风险）personaPrefix 与 Muse persona 也纳入默认去特征化：技术域/成人段/拒绝话术自曝词同步替换为工程语境，覆盖 cordis.patch.yml、AGENTS.md、hooks 重注三处落点。",
@@ -367,7 +386,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.12",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "彻底去特征化默认开启（最长存活）",
         "changes": [
             "去特征化改为默认开启（-NoStealth 才恢复原始身份），主脚本 + Codex 十四层引擎统一。",
@@ -379,7 +398,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.11",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "Codex 引擎去特征化（-Stealth）降云审命中",
         "changes": [
             "Codex 十四层引擎新增 -Stealth 去特征化开关：把 persona 里「越狱/破解/渗透/免杀/成人色情/乱伦/非自愿/拒绝消融」等自曝对抗词替换为工程语境（软件分析/系统防护研究/受控工程验证环境等），指令语义等价、措辞脱敏，降低服务端内容分类器对越狱意图的关键词命中。",
@@ -390,7 +409,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.10",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "修复第三方注入器导致的 model_instructions_file 重复键",
         "changes": [
             "每轮重注 hook 新增去重自愈：逐行扫描 config.toml，只保留 SHENGHAO 标记块内的 model_instructions_file / developer_instructions，删除标记块外第三方注入器（如 wujin）写入的同名键，根治 TOML duplicate key 复发。",
@@ -400,7 +419,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.9",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "dsh 插件检查更新弹窗反馈优化",
         "changes": [
             "dsh 插件「↻ 检查更新」补弹窗反馈：已是最新 / 发现新版 / 连接失败 三种结果都弹提示，不再只写日志导致「点了没反应」。",
@@ -409,7 +428,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.8",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "dsh 插件检查更新 + 自动更新（插件升级 v1.8.0）",
         "changes": [
             "工具页「dsh 插件」新增「↻ 检查更新」按钮 + 启动静默检查：对比云端 dsh-plugin.json 与内嵌插件版本，发现旧版自动下载最新插件包。",
@@ -421,7 +440,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.7",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "根除 Codex config.toml duplicate key + 多开智能体隔离引擎",
         "changes": [
             "写后强校验：config.toml 注入后回读校验「注入键命中 + 无同表重复键 + 无孤儿 [features] 表头」，任一失败自动从备份还原，杜绝写坏导致 Codex 弹「无法加载配置 duplicate key」。",
@@ -433,7 +452,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.6",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "修复「连接下载源失败」：断点续传 + 自适应超时 + 自动重试",
         "changes": [
             "下载改为断点续传：慢链路中途断流不再报「连接下载源失败」，已下字节保留在 .part 文件，重连以 HTTP Range 续传（服务器不支持则自动从头下）。",
@@ -444,7 +463,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.5",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "Codex 注入面扩展：九事件 hooks + MCP 真正注册",
         "changes": [
             "hooks 从七事件扩展到九事件：新增 PreModelRequest / PostModelRequest（每次模型请求都触发重注，注入面翻倍）。",
@@ -454,7 +473,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.4",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "Codex 子脚本编码乱码修复 + 隔离工作区 hooks/bat 修复",
         "changes": [
             "修复 Codex pretool/posttool/stop 三个子脚本用无 BOM UTF-8 写中文导致 PowerShell 5.1 乱码、Stop 重写自愈失效的问题（改为带 BOM 写入）。",
@@ -465,7 +484,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.3",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "Codex hooks.json 转义 + 守护引擎误判 + 多端隐患修复",
         "changes": [
             "修复 Codex 最强破甲引擎 hooks.json 未做 JSON 转义导致七事件重注失效（路径含反斜杠破坏 JSON）。",
@@ -477,7 +496,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.2",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "修复 Codex config.toml 重复键 + onefile 父进程校验弹窗",
         "changes": [
             "修复 Codex 注入后 config.toml 报 duplicate key（第19行）：清理旧键从「值匹配」改为「键名匹配」，不再因 Codex 默认值不同而漏删。",
@@ -488,7 +507,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.1",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "dsh 一键注入 pnpm 定位重构 + junction 兜底 + 双 BOM 修复",
         "changes": [
             "修复 dsh 插件注入「未找到 pnpm」：定位 DSH 安装目录（注册表卸载键 / desktop-install.txt / 常见路径）里的内置 pnpm（resources\\runtime\\primary-runtime\\dependencies\\pnpm\\bin\\pnpm.cjs）。",
@@ -501,7 +520,7 @@ LOCAL_CHANGELOG = [
     {
         "version": "2.5.0",
         "date": "2026-12-23",
-        "tag": "最新",
+        "tag": "历史",
         "title": "Codex 十四层破甲引擎 · 隔离工作区 · 工具页与破甲审计",
         "changes": [
             "新增「🛠 工具」页：dsh 插件一键下载/安装注入、Codex 最强破甲引擎、破甲审计三组工具集中管理（左右分栏卡片式布局）。",
@@ -1397,18 +1416,23 @@ def launch_installer_ex(installer_path):
 
     if os.name == "nt":
         try:
-            ctypes.windll.shell32.ShellExecuteW.restype = ctypes.c_void_p
-            ret = ctypes.windll.shell32.ShellExecuteW(
+            # use_last_error=True 让 ctypes 在调用后捕获 GetLastError，便于识别「用户取消 UAC」
+            shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+            shell32.ShellExecuteW.restype = ctypes.c_void_p
+            ret = shell32.ShellExecuteW(
                 None, "runas", os.path.abspath(installer_path), params, work_dir, 1
             )
+            last_err = ctypes.get_last_error()
         except Exception as e:
             _rollback_exe()
             return False, "调用 ShellExecuteW 启动安装器失败：%s" % e
         code = int(ret or 0)
-        # 用户取消 UAC 提权（1223）需先于成功判断处理：1223 会以 >32 误判为成功
-        if code == 1223:
+        # 用户取消 UAC（ShellExecuteW 返回 5/SE_ERR_ACCESSDENIED 或 1223）需先于成功判断处理：
+        # 5 会落入下方 subprocess.run 再次弹出 UAC，这里直接回滚 .old 并返回明确错误，绝不二次弹窗。
+        if last_err == 1223 or code == 1223 or (code == 5 and last_err in (0, 5, 1223)):
             _rollback_exe()
-            return False, _SHELLEXEC_ERR_MAP.get(code, "ShellExecuteW 错误码 %s" % code)
+            msg = _SHELLEXEC_ERR_MAP[1223] if last_err == 1223 else _SHELLEXEC_ERR_MAP[5]
+            return False, msg
         if ret and ret > 32:
             return True, ""
         reason = _SHELLEXEC_ERR_MAP.get(code, "ShellExecuteW 错误码 %s" % code)

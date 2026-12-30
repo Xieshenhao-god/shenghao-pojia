@@ -201,7 +201,10 @@ if _has_engine:
     with _zipfile.ZipFile(_ebuf, "w", _zipfile.ZIP_DEFLATED) as _z:
         _z.write(ENGINE_CLI, "engine_cli.py")
         for _root, _dirs, _files in os.walk(ENGINE_DIR):
+            _dirs[:] = [d for d in _dirs if d != "__pycache__"]
             for _f in _files:
+                if _f.endswith((".pyc", ".pyo")):
+                    continue
                 _fp = os.path.join(_root, _f)
                 _arc = os.path.relpath(_fp, HERE).replace("\\", "/")
                 _z.write(_fp, _arc)

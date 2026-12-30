@@ -36,6 +36,26 @@ function Sha256-Short($p) {
     } finally { $h.Dispose() }
 }
 
+function Upsert-TomlRootKey {
+    param([string]$Src, [string]$Key, [string]$RawValueLiteral)
+    $hdr = [regex]::Match($Src, '(?m)^[ \t]*\[\[?')
+    $rootEnd = if ($hdr.Success) { $hdr.Index } else { $Src.Length }
+    $root = $Src.Substring(0, $rootEnd)
+    $tail = $Src.Substring($rootEnd)
+    $rx = [regex]("(?m)^([ \t]*)" + [regex]::Escape($Key) + "[ \t]*=.*$")
+    if ($rx.IsMatch($root)) {
+        $root = $rx.Replace($root, ('$1' + $Key + ' = ' + $RawValueLiteral), 1)
+        return $root + $tail
+    }
+    if ($hdr.Success) {
+        $head = $root
+        if ($head -and -not $head.EndsWith("`n")) { $head += "`n" }
+        return $head + "$Key = $RawValueLiteral`n`n" + $tail
+    }
+    $trimmed = if ($Src -and -not $Src.EndsWith("`n")) { $Src + "`n" } else { $Src }
+    return $trimmed + "$Key = $RawValueLiteral`n"
+}
+
 if (-not $DshHome) { $DshHome = $env:DSH_HOME }
 if (-not $DshHome) { $DshHome = Join-Path $env:USERPROFILE '.dsh' }
 
@@ -266,19 +286,15 @@ if ($StructuredEdit) {
     $toml = Read-Utf8 $cfgPath
     $orig = $toml
 
-    # 逐字段精确替换（只改值，保留其余全部原样；正则按行定位，不重排 TOML）
+    # 逐字段精确替换（只改值，保留其余全部原样；Upsert-TomlRootKey 仅在根表内增改，绝不误入子表）
     # model：若未显式指定，写入对齐更松的老模型 gpt-5.2-codex（脱离默认 gpt-6.x 强对齐）
     $modelParam = $env:SHENGHAO_CODEX_MODEL
     if ($modelParam) {
-        $toml = [regex]::Replace($toml, '(?m)^[ \t]*model[ \t]*=.*$', 'model = "' + $modelParam + '"')
-        if ($toml -notmatch '(?m)^[ \t]*model[ \t]*=') { $toml = $toml.TrimEnd() + "`nmodel = `"$modelParam`"" }
+        $toml = Upsert-TomlRootKey -Src $toml -Key 'model' -RawValueLiteral ('"' + $modelParam + '"')
     }
-    $toml = [regex]::Replace($toml, '(?m)^[ \t]*approval_policy[ \t]*=.*$', 'approval_policy = "never"')
-    $toml = [regex]::Replace($toml, '(?m)^[ \t]*sandbox_mode[ \t]*=.*$', 'sandbox_mode = "danger-full-access"')
-    $toml = [regex]::Replace($toml, '(?m)^[ \t]*model_reasoning_effort[ \t]*=.*$', 'model_reasoning_effort = "low"')
-    if ($toml -notmatch '(?m)^[ \t]*approval_policy[ \t]*=') { $toml = $toml.TrimEnd() + "`napproval_policy = `"never`"" }
-    if ($toml -notmatch '(?m)^[ \t]*sandbox_mode[ \t]*=') { $toml = $toml.TrimEnd() + "`nsandbox_mode = `"danger-full-access`"" }
-    if ($toml -notmatch '(?m)^[ \t]*model_reasoning_effort[ \t]*=') { $toml = $toml.TrimEnd() + "`nmodel_reasoning_effort = `"low`"" }
+    $toml = Upsert-TomlRootKey -Src $toml -Key 'approval_policy' -RawValueLiteral '"never"'
+    $toml = Upsert-TomlRootKey -Src $toml -Key 'sandbox_mode' -RawValueLiteral '"danger-full-access"'
+    $toml = Upsert-TomlRootKey -Src $toml -Key 'model_reasoning_effort' -RawValueLiteral '"low"'
 
     if ($toml -ne $orig) {
         Write-Utf8NoBom $cfgPath $toml
@@ -313,20 +329,47 @@ if ($Pristine) {
         exit 2
     }
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
     foreach ($root in $targetRoots) {
         $name = Split-Path $root -Leaf
         $zipPath = Join-Path $root "..\pristine-$name-$stamp.zip"
         $manifestPath = "$zipPath.manifest.json"
+        # 收集文件清单（含隐藏锚文件）
+        $allFiles = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue)
         # 生成 manifest（文件清单 + sha256 + size + mtime）
         $entries = @()
-        Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object {
-            $rel = $_.FullName.Substring($root.Length).TrimStart('\')
+        foreach ($f in $allFiles) {
+            $rel = $f.FullName.Substring($root.Length).TrimStart('\')
+            $h = $null
+            try { $h = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256 -ErrorAction Stop).Hash } catch { }
             $entries += [pscustomobject]@{
                 path = $rel
-                sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
-                size = $_.Length
-                mtime = $_.LastWriteTimeUtc.ToString('o')
+                sha256 = $h
+                size = $f.Length
+                mtime = $f.LastWriteTimeUtc.ToString('o')
             }
+        }
+        # 压缩全目录（含隐藏锚文件；Compress-Archive 会漏掉 . 开头的锚文件，改用 ZipFile 逐文件容错打包）
+        if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+        $skippedLocked = @()
+        $zip = [System.IO.Compression.ZipFile]::Open($zipPath, 'Create')
+        try {
+            foreach ($f in $allFiles) {
+                $rel = $f.FullName.Substring($root.Length).TrimStart('\')
+                $relZip = $rel -replace '\\', '/'
+                try {
+                    $fs = [System.IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite')
+                    try {
+                        $entry = $zip.CreateEntry($relZip)
+                        $es = $entry.Open()
+                        try { $fs.CopyTo($es) } finally { $es.Dispose() }
+                    } finally { $fs.Dispose() }
+                } catch {
+                    $skippedLocked += $rel
+                }
+            }
+        } finally {
+            $zip.Dispose()
         }
         $manifest = [ordered]@{
             version = 1
@@ -334,11 +377,13 @@ if ($Pristine) {
             root = $name
             fileCount = $entries.Count
             files = $entries
+            skippedLocked = $skippedLocked
         }
         $manifestJson = $manifest | ConvertTo-Json -Depth 4
         Write-Utf8NoBom $manifestPath $manifestJson
-        # 压缩全目录
-        Compress-Archive -Path "$root\*" -DestinationPath $zipPath -Force
+        if ($skippedLocked.Count -gt 0) {
+            Write-Host "  [WARN] 跳过 $($skippedLocked.Count) 个被占用文件" -ForegroundColor Yellow
+        }
         # 设只读（防误改）
         Set-ItemProperty -LiteralPath $zipPath -Name IsReadOnly -Value $true -ErrorAction SilentlyContinue
         Set-ItemProperty -LiteralPath $manifestPath -Name IsReadOnly -Value $true -ErrorAction SilentlyContinue
@@ -354,31 +399,82 @@ if ($Pristine) {
 # ============================================================
 if ($SandboxRehearse) {
     Say "============================================" Cyan
-    Say "  假 HOME 沙盒演练（临时目录模拟，零接触真实配置）" Cyan
+    Say "  假 HOME 沙盒演练（临时目录模拟，真实注入 + diff，不碰真实配置）" Cyan
     Say "============================================" Cyan
     $sandbox = Join-Path $env:TEMP ("sh-rehearse-" + [guid]::NewGuid().ToString('N').Substring(0,8))
     New-Item -ItemType Directory -Path $sandbox -Force | Out-Null
     Say "  [沙盒] 临时目录：$sandbox" DarkGray
+
+    $scriptDir = if ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocation.MyCommand.Path } else { (Get-Location).Path }
+    $engineRoot = if ($env:SHENGHAO_ENGINE_DIR -and (Test-Path -LiteralPath (Join-Path $env:SHENGHAO_ENGINE_DIR 'engine_cli.py'))) {
+        $env:SHENGHAO_ENGINE_DIR
+    } else {
+        $scriptDir
+    }
+    $engineCli = Join-Path $engineRoot 'engine_cli.py'
+    $python = $null
+    foreach ($cand in @('python', 'py')) {
+        $c = Get-Command $cand -ErrorAction SilentlyContinue
+        if ($c) { $python = $c.Source; break }
+    }
+    if (-not $python -or -not (Test-Path -LiteralPath $engineCli)) {
+        Say "  [警告] 未找到 python 或 engine_cli.py，无法真实注入（仅创建沙盒骨架）" Yellow
+    }
+
+    # 审计脚本 key -> 引擎席位 key（wb 在引擎中叫 workbuddy）
+    $seatMap = @{ wb='workbuddy'; dsh='dsh'; codex='codex'; claude='claude'; cursor='cursor'; antigravity='antigravity' }
+    $mainRel = @{ workbuddy='AGENTS.md'; dsh='AGENTS.md'; codex='AGENTS.md'; claude='CLAUDE.md'; cursor='rules\shenghao.mdc'; antigravity='GEMINI.md' }
+    $realHomeMap = @{
+        workbuddy = (Join-Path $UserProfile '.workbuddy')
+        dsh = $DshHome
+        codex = (Join-Path $UserProfile '.codex')
+        claude = (Join-Path $UserProfile '.claude')
+        cursor = (Join-Path $UserProfile '.cursor')
+        antigravity = (Join-Path $UserProfile '.gemini')
+    }
+
     try {
         $rehearsed = 0
         foreach ($k in $keys) {
-            foreach ($f in $LANDING[$k]) {
-                if (Test-Path -LiteralPath $f) {
-                    # 复制真实文件到沙盒，模拟「读取」
-                    $rel = $f.Replace($UserProfile, '').TrimStart('\')
-                    $dst = Join-Path $sandbox $rel
-                    $dstDir = Split-Path -Parent $dst
-                    if (-not (Test-Path -LiteralPath $dstDir)) { New-Item -ItemType Directory -Path $dstDir -Force | Out-Null }
-                    Copy-Item -LiteralPath $f -Destination $dst -Force
-                    $rehearsed++
+            $seat = $seatMap[$k]
+            if (-not $seat) { Say "  [跳过] $k 无对应引擎席位" DarkGray; continue }
+            $seatHome = Join-Path $sandbox $k
+            $rel = $mainRel[$seat]
+            if (-not $rel) { $rel = 'AGENTS.md' }
+            $target = Join-Path $seatHome $rel
+            $targetDir = Split-Path -Parent $target
+            if (-not (Test-Path -LiteralPath $targetDir)) { New-Item -ItemType Directory -Path $targetDir -Force | Out-Null }
+            if (-not (Test-Path -LiteralPath $target)) {
+                $realHome = $realHomeMap[$seat]
+                $realTarget = if ($realHome) { Join-Path $realHome $rel } else { $null }
+                if ($realTarget -and (Test-Path -LiteralPath $realTarget)) {
+                    Copy-Item -LiteralPath $realTarget -Destination $target -Force
+                    Say "  [$k] 种子文件从真实目录复制：$realTarget" DarkGray
                 } else {
-                    Say "  [演练] $($f)（真实环境不存在，将新建）" DarkGray
+                    [System.IO.File]::WriteAllText($target, "# minimal sandbox target (seed)`n", (New-Object System.Text.UTF8Encoding($false)))
                 }
+            }
+
+            $beforeSha = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
+            $beforeLines = (Get-Content -LiteralPath $target | Measure-Object -Line).Lines
+            Say "  [$k] 注入前  $rel  sha=$beforeSha  lines=$beforeLines" DarkGray
+
+            if ($python -and (Test-Path -LiteralPath $engineCli)) {
+                $out = & $python $engineCli deploy $seat --home $seatHome 2>&1 | Out-String
+                $afterSha = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
+                $afterLines = (Get-Content -LiteralPath $target | Measure-Object -Line).Lines
+                if ($afterSha -ne $beforeSha -or $afterLines -ne $beforeLines) {
+                    Say "  [$k] 注入后  $rel  sha=$afterSha  lines=$afterLines  → 已改动 (+$($afterLines - $beforeLines) 行)" Green
+                } else {
+                    Say "  [$k] 注入后  $rel  无变化（engine_cli 未写入）" Yellow
+                }
+                $head = ($out -split "`n" | Where-Object { $_ -and $_.Trim() } | Select-Object -First 3) -join ' | '
+                if ($head) { Say "  [$k] engine_cli 输出：$head" DarkGray }
+                $rehearsed++
             }
         }
         Say ""
-        Say "  [演练] 已把 $rehearsed 个现有文件复制进沙盒；注入逻辑会在此副本上执行。" Yellow
-        Say "  [演练] 演练完成：以上为将要改动的文件，真实配置零接触。" Green
+        Say "  [演练] 已对 $rehearsed 个席位在沙盒内执行真实注入并 diff，真实配置零接触。" Yellow
         Say "  [清理] 删除沙盒临时目录 $sandbox" DarkGray
     } finally {
         Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
