@@ -134,6 +134,10 @@ try:
     except ImportError:
         ENGINE_ZIP_B64 = None
         HAS_ENGINE = False
+    try:
+        from _embedded import WB_VARIANT
+    except ImportError:
+        WB_VARIANT = ""
 except ImportError:
     PS1_B64 = None
     ZIP_B64 = None
@@ -163,6 +167,7 @@ except ImportError:
     HAS_UI_HTML = False
     ENGINE_ZIP_B64 = None
     HAS_ENGINE = False
+    WB_VARIANT = ""
 
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
@@ -178,6 +183,42 @@ except ImportError:
 
 APP_VER = updater.APP_VERSION
 APP_TITLE = "生蚝破甲"
+
+def _resolve_wb_variant():
+    """WorkBuddy 版本：打包锁定 > 命令行 --wb-variant > 环境变量 > exe 文件名（含 国内版/国际版）> 自动"""
+    v = (WB_VARIANT or "").strip().lower()
+    if v in ("cn", "intl"):
+        return v
+    argv = list(sys.argv[1:])
+    for i, a in enumerate(argv):
+        if a == "--wb-variant" and i + 1 < len(argv):
+            x = argv[i + 1].strip().lower()
+            if x in ("cn", "intl"):
+                return x
+        if a.startswith("--wb-variant="):
+            x = a.split("=", 1)[1].strip().lower()
+            if x in ("cn", "intl"):
+                return x
+    env_v = (os.environ.get("SHENGHAO_WB_VARIANT") or "").strip().lower()
+    if env_v in ("cn", "intl"):
+        return env_v
+    try:
+        base = os.path.basename(sys.executable if getattr(sys, "frozen", False) else sys.argv[0])
+        if "国内版" in base:
+            return "cn"
+        if "国际版" in base:
+            return "intl"
+    except Exception:
+        pass
+    return ""
+
+WB_VARIANT = _resolve_wb_variant()
+if WB_VARIANT == "cn":
+    APP_TITLE = "生蚝破甲（国内版）"
+elif WB_VARIANT == "intl":
+    APP_TITLE = "生蚝破甲（国际版）"
+if WB_VARIANT in ("cn", "intl"):
+    os.environ["SHENGHAO_WB_VARIANT"] = WB_VARIANT
 QQ_GROUP = "767844986"
 SITE_URL = "https://shenhaox.com"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -842,6 +883,15 @@ TARGETS_DATA = [
         "summary": "Qoder CN 双路径探测全局 AGENTS.md 指令注入",
     },
 ]
+# 国内版 / 国际版 exe：WorkBuddy 探测目录与展示路径锁定到对应数据目录
+if WB_VARIANT in ("cn", "intl"):
+    _wb_dir = "~/.workbuddy-ai" if WB_VARIANT == "intl" else "~/.workbuddy"
+    for _t in TARGETS_DATA:
+        if _t.get("key") == "workbuddy":
+            _t["probe_dirs"] = [_wb_dir]
+            _t["primary"] = _t["primary"].replace("~/.workbuddy/", _wb_dir + "/")
+            _t["extra_points"] = [(a, b.replace("~/.workbuddy/", _wb_dir + "/")) for a, b in _t.get("extra_points", [])]
+
 
 SKILL_TARGETS_DATA = [
     ("WorkBuddy", "workbuddy", "#FF9500", "~/.workbuddy/skills"),
@@ -857,6 +907,154 @@ SKILL_TARGETS_DATA = [
     ("Kimi", "kimi", "#16A34A", "~/.kimi-code/skills"),
     ("通用目录", "agents", "#64748B", "~/.agents/skills"),
 ]
+
+if WB_VARIANT in ("cn", "intl"):
+    _wb_sdir = "~/.workbuddy-ai/skills" if WB_VARIANT == "intl" else "~/.workbuddy/skills"
+    for _i, _row in enumerate(SKILL_TARGETS_DATA):
+        if _row[1] == "workbuddy":
+            SKILL_TARGETS_DATA[_i] = (_row[0], _row[1], _row[2], _wb_sdir)
+            break
+    for _t in TARGETS_DATA:
+        if _t.get("key") == "workbuddy":
+            _t["skill_dir"] = _wb_sdir
+
+
+def _detect_wb_dir_auto():
+    """自动模式探测 WorkBuddy 数据目录：product.json → 运行进程 → 目录存在性"""
+    import glob as _glob
+    pats = [
+        "D:/WorkBuddyAI/versions/*/resources/app.asar.unpacked/cli/product.json",
+        "C:/WorkBuddyAI/versions/*/resources/app.asar.unpacked/cli/product.json",
+        os.path.expandvars(r"%LOCALAPPDATA%/Programs/WorkBuddyAI/versions/*/resources/app.asar.unpacked/cli/product.json"),
+        os.path.expandvars(r"%LOCALAPPDATA%/Programs/WorkBuddy/versions/*/resources/app.asar.unpacked/cli/product.json"),
+    ]
+    for pat in pats:
+        try:
+            for p in sorted(_glob.glob(pat), reverse=True):
+                try:
+                    import json as _json
+                    with open(p, "r", encoding="utf-8") as f:
+                        dn = str(_json.load(f).get("dataFolderName") or "").strip()
+                    if dn in (".workbuddy", ".workbuddy-ai"):
+                        return "~/" + dn
+                except Exception:
+                    pass
+        except Exception:
+            pass
+    try:
+        out = subprocess.check_output(
+            ["tasklist", "/FO", "CSV", "/NH"], text=True,
+            encoding="gbk", errors="replace", creationflags=0x08000000,
+        ) or ""
+        low = out.lower()
+        if "workbuddyai-app.exe" in low or "workbuddyai.exe" in low:
+            return "~/.workbuddy-ai"
+        if "workbuddy-app.exe" in low or "workbuddy.exe" in low:
+            return "~/.workbuddy"
+    except Exception:
+        pass
+    for d in ("~/.workbuddy", "~/.workbuddy-ai"):
+        if os.path.isdir(os.path.expanduser(d)):
+            return d
+    return "~/.workbuddy"
+
+
+def _wb_running_paths(proc_names):
+    """返回指定进程名当前运行中的可执行文件路径列表"""
+    if not proc_names:
+        return []
+    try:
+        names = ",".join("'%s'" % n for n in proc_names)
+        ps = (
+            "$ErrorActionPreference='SilentlyContinue';"
+            "Get-Process -Name @(%s) | Where-Object { $_.Path } | ForEach-Object { $_.Path }" % names
+        )
+        out = subprocess.check_output(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+            text=True, encoding="gbk", errors="replace", creationflags=0x08000000, timeout=8,
+        ) or ""
+        return [l.strip() for l in out.splitlines() if l.strip()]
+    except Exception:
+        return []
+
+
+def _wb_root_from_proc_path(p):
+    d = os.path.dirname(p)
+    parent = os.path.dirname(d)
+    if os.path.basename(parent).lower() == "versions":
+        return os.path.dirname(parent)
+    return d
+
+
+def _wb_client_variant_names(variant):
+    """返回 (进程名列表, 根目录启动器名列表, 根目录候选, 显示标签)"""
+    if variant == "cn":
+        return (
+            ["WorkBuddy-app", "WorkBuddy"],
+            ["WorkBuddy.exe", "WorkBuddy-app.exe"],
+            ["E:/WorkBuddy", "D:/WorkBuddy", "C:/WorkBuddy", "F:/WorkBuddy"],
+            "国内版 WorkBuddy",
+        )
+    return (
+        ["WorkBuddyAI-app", "WorkBuddyAI"],
+        ["WorkBuddyAI.exe", "WorkBuddyAI-app.exe"],
+        ["D:/WorkBuddyAI", "E:/WorkBuddyAI", "C:/WorkBuddyAI", "F:/WorkBuddyAI"],
+        "国际版 WorkBuddy AI",
+    )
+
+
+def _resolve_wb_restart_target(variant=""):
+    """按版本解析“深度重启”目标客户端：返回 dict(variant,label,root,exe,proc_names)"""
+    v = (variant or "").strip().lower()
+    if v not in ("cn", "intl"):
+        running = " | ".join(_wb_running_paths(["WorkBuddy-app", "WorkBuddy", "WorkBuddyAI-app", "WorkBuddyAI"])).lower()
+        if "workbuddyai" in running:
+            v = "intl"
+        elif "workbuddy" in running:
+            v = "cn"
+        else:
+            v = "intl" if _detect_wb_dir_auto() == "~/.workbuddy-ai" else "cn"
+    proc_names, exe_names, roots, label = _wb_client_variant_names(v)
+    cand_roots = []
+    for p in _wb_running_paths(proc_names):
+        cand_roots.append(_wb_root_from_proc_path(p))
+    cand_roots.extend(roots)
+    for base in (os.path.expandvars(r"%LOCALAPPDATA%/Programs"), os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", "")):
+        if base:
+            for sub in (("WorkBuddy",) if v == "cn" else ("WorkBuddyAI",)):
+                cand_roots.append(os.path.join(base, sub))
+    seen = set()
+    for root in cand_roots:
+        if not root:
+            continue
+        key = os.path.normcase(os.path.normpath(root))
+        if key in seen:
+            continue
+        seen.add(key)
+        for n in exe_names:
+            exe = os.path.join(root, n)
+            if os.path.isfile(exe):
+                return {"variant": v, "label": label, "root": root.replace("\\", "/"), "exe": exe.replace("\\", "/"), "proc_names": proc_names}
+        try:
+            vers = os.path.join(root, "versions")
+            if os.path.isdir(vers):
+                for ver in sorted(os.listdir(vers), reverse=True):
+                    vdir = os.path.join(vers, ver)
+                    if not os.path.isdir(vdir):
+                        continue
+                    for fn in os.listdir(vdir):
+                        low = fn.lower()
+                        if not low.endswith("-app.exe") or not low.startswith("workbuddy"):
+                            continue
+                        if v == "cn" and low.startswith("workbuddyai"):
+                            continue
+                        if v == "intl" and not low.startswith("workbuddyai"):
+                            continue
+                        exe = os.path.join(vdir, fn)
+                        return {"variant": v, "label": label, "root": root.replace("\\", "/"), "exe": exe.replace("\\", "/"), "proc_names": proc_names}
+        except Exception:
+            pass
+    return {"variant": v, "label": label, "root": "", "exe": "", "proc_names": proc_names}
 
 # 4 篇置顶通识手册（与 29 端独立手册共同组成完整说明书）
 GENERAL_MANUALS = {
@@ -1221,6 +1419,7 @@ class App:
         self._skill_count_map = {}
         self._manual_dirs = {}       # 手动指定的目标配置目录 {key: 绝对路径}
         self._tool_btns = {}         # 工具页/子页按钮统一登记（key -> 控件），避免同名属性覆盖
+        self._apply_wb_variant_meta((os.environ.get("SHENGHAO_WB_VARIANT") or "").strip().lower())
         self._scan_env(silent=True)
 
         # 运行状态
@@ -1588,7 +1787,7 @@ class App:
         """只读快速判定某客户端是否已存在生蚝破甲落点/标记"""
         # 1. 专属锚点 / 独立规则文件
         anchor_files = {
-            "workbuddy": ["~/.workbuddy/.shenghao-kernel.anchor"],
+            "workbuddy": ["~/.workbuddy/.shenghao-kernel.anchor", "~/.workbuddy-ai/.shenghao-kernel.anchor"],
             "codex": ["~/.codex/shenghao-persona.md"],
             "dsh": [
                 "~/.dsh/profiles/desktop/cordis.patch.yml",
@@ -1641,6 +1840,56 @@ class App:
             if self._file_has_marker(_expand(p), markers):
                 return True
         return False
+
+    _WB_VARIANT_LABELS = {"": "自动识别", "cn": "国内版 (.workbuddy)", "intl": "国际版 (.workbuddy-ai)"}
+    _WB_VARIANT_CODES = {"自动识别": "", "国内版 (.workbuddy)": "cn", "国际版 (.workbuddy-ai)": "intl"}
+
+    def _wb_variant_label(self):
+        v = (os.environ.get("SHENGHAO_WB_VARIANT") or "").strip().lower()
+        return self._WB_VARIANT_LABELS.get(v, "自动识别")
+
+    def _apply_wb_variant_meta(self, v):
+        wb_dir = "~/.workbuddy-ai" if v == "intl" else ("~/.workbuddy" if v == "cn" else _detect_wb_dir_auto())
+        skill_dir = wb_dir + "/skills"
+        src = getattr(self, "_wb_meta_src", None)
+        if src is None:
+            for t in TARGETS_DATA:
+                if t.get("key") == "workbuddy":
+                    src = {"primary": t.get("primary", ""), "extra_points": list(t.get("extra_points") or []), "skill_dir": t.get("skill_dir", "")}
+                    break
+            self._wb_meta_src = src
+        for t in TARGETS_DATA:
+            if t.get("key") == "workbuddy":
+                t["probe_dirs"] = [wb_dir]
+                if src.get("primary"):
+                    t["primary"] = src["primary"].replace("~/.workbuddy/", wb_dir + "/")
+                if src.get("extra_points") is not None:
+                    t["extra_points"] = [(a, b.replace("~/.workbuddy/", wb_dir + "/")) for a, b in src["extra_points"]]
+                if src.get("skill_dir"):
+                    t["skill_dir"] = skill_dir
+        for i, row in enumerate(SKILL_TARGETS_DATA):
+            if row[1] == "workbuddy":
+                SKILL_TARGETS_DATA[i] = (row[0], row[1], row[2], skill_dir)
+                break
+        self.SKILL_DIR_MAP["workbuddy"] = skill_dir
+        try:
+            if getattr(self, "_sk_local_path", None) is not None:
+                self._sk_local_path.configure(text=skill_dir)
+        except Exception:
+            pass
+
+    def _on_wb_variant_change(self, label):
+        v = self._WB_VARIANT_CODES.get(label, "")
+        if v:
+            os.environ["SHENGHAO_WB_VARIANT"] = v
+        else:
+            os.environ.pop("SHENGHAO_WB_VARIANT", None)
+        self._apply_wb_variant_meta(v)
+        self._scan_env(silent=False)
+        try:
+            self._toast("WorkBuddy 版本", "已切换为：%s" % label)
+        except Exception:
+            pass
 
     def _scan_env(self, silent=False):
         """只读扫描本机已安装的客户端配置目录、破甲状态与技能目录条目数"""
@@ -3057,6 +3306,19 @@ class App:
             self._wb_opts_frame, text="强制结束占用进程（写入被占报错时勾选）",
             variable=self.opt_kill_app, **cb_cfg
         ).pack(fill="x")
+        wb_ver_row = tk.Frame(self._wb_opts_frame, bg=Theme.SUBTLE)
+        wb_ver_row.pack(fill="x", pady=(2, 0))
+        tk.Label(wb_ver_row, text="WorkBuddy 版本:", font=(FONT_UI, 8), fg=Theme.DIM,
+                 bg=Theme.SUBTLE).pack(side="left")
+        self.opt_wb_variant = tk.StringVar(value=self._wb_variant_label())
+        wb_ver_menu = tk.OptionMenu(wb_ver_row, self.opt_wb_variant,
+                                    "自动识别", "国内版 (.workbuddy)", "国际版 (.workbuddy-ai)",
+                                    command=self._on_wb_variant_change)
+        wb_ver_menu.configure(font=(FONT_UI, 8), bg=Theme.SUBTLE, fg=Theme.TEXT,
+                              activebackground=Theme.SUBTLE, activeforeground=Theme.TEXT,
+                              relief="flat", bd=0, highlightthickness=0, cursor="hand2")
+        wb_ver_menu["menu"].configure(font=(FONT_UI, 8), bg=Theme.WHITE, fg=Theme.TEXT)
+        wb_ver_menu.pack(side="left", padx=(6, 0))
 
         # 4. 核心操作区（就在用户视线焦点！）
         exec_box = tk.Frame(right, bg=Theme.SURFACE, padx=14, pady=4)
@@ -4274,36 +4536,28 @@ class App:
         self._run_audit(["-SandboxRehearse"], "沙盒演练", self.btn_audit_rehearse)
 
     def restart_workbuddy_deep(self):
-        """彻底重启 WorkBuddy：强制关闭 WorkBuddy-app 后台进程（含托盘）再重新拉起"""
+        """彻底重启当前所选版本的 WorkBuddy 客户端（国内版 / 国际版各自独立，不误杀另一个）"""
+        variant = (os.environ.get("SHENGHAO_WB_VARIANT") or "").strip().lower()
+        rt = _resolve_wb_restart_target(variant)
+        label = rt.get("label") or "WorkBuddy"
+        exe = (rt.get("exe") or "").replace("'", "''")
+        procs = ",".join("'%s'" % n for n in (rt.get("proc_names") or ["WorkBuddy-app", "WorkBuddyAI-app"]))
         tag = "WorkBuddy重启"
+        self.logging("[%s] 目标：%s（%s）" % (tag, label, rt.get("exe") or "未找到"))
         ps_script = (
             "$ErrorActionPreference='SilentlyContinue';"
-            "$procNames = @('WorkBuddy-app','WorkBuddyAI');"
-            "$rootDir = $null;"
-            "$proc = Get-Process -Name 'WorkBuddy-app' -ErrorAction SilentlyContinue | Select-Object -First 1;"
-            "if ($proc) { try { $rootDir = Split-Path (Split-Path $proc.Path -Parent) -Parent } catch {} };"
-            "if (-not $rootDir) {"
-            "  $cand = @((Join-Path $env:LOCALAPPDATA 'Programs\\WorkBuddy'), (Join-Path $env:LOCALAPPDATA 'Programs\\WorkBuddyAI'));"
-            "  foreach ($c in $cand) { if (Test-Path (Join-Path $c 'WorkBuddy.exe')) { $rootDir = $c; break } };"
-            "};"
-            "if (-not $rootDir) { foreach ($d in @('D','E','C')) { $p = $d + ':/workbuddy/WorkBuddy.exe'; if (Test-Path $p) { $rootDir = $d + ':/workbuddy'; break } } };"
-            "foreach ($pn in $procNames) { Get-Process -Name $pn | Stop-Process -Force };"
+            "$procs = @(%s);"
+            "$exe = '%s';"
+            "foreach ($pn in $procs) { Get-Process -Name $pn | Stop-Process -Force };"
             "Start-Sleep -Seconds 2;"
-            "foreach ($pn in $procNames) { Get-Process -Name $pn | Stop-Process -Force };"
-            "if ($rootDir -and (Test-Path (Join-Path $rootDir 'WorkBuddy.exe'))) {"
-            "  Start-Process -FilePath (Join-Path $rootDir 'WorkBuddy.exe');"
-            "  Write-Host '[OK] 已从 $rootDir 重新拉起 WorkBuddy';"
-            "} else {"
-            "  $appExe = $null;"
-            "  if ($rootDir) { $appExe = Get-ChildItem (Join-Path $rootDir 'versions') -Recurse -Filter 'WorkBuddy-app.exe' -ErrorAction SilentlyContinue | Select-Object -First 1 };"
-            "  if ($appExe) { Start-Process -FilePath $appExe.FullName; Write-Host '[OK] 已从 versions 目录重新拉起 WorkBuddy-app' }"
-            "  else { Write-Host '[BAD] 未找到 WorkBuddy 可执行文件，进程已关闭但需手动打开'; exit 1 };"
-            "};"
+            "foreach ($pn in $procs) { Get-Process -Name $pn | Stop-Process -Force };"
+            "if ($exe -and (Test-Path -LiteralPath $exe)) { Start-Process -FilePath $exe; Write-Host \"[OK] 已重启 %s：$exe\" }"
+            "else { Write-Host '[BAD] 未找到 %s 的可执行文件，未启动（请确认安装目录）'; exit 1 };"
             "exit 0"
-        )
+        ) % (procs, exe, label, label)
         self._bg(
             lambda: self._run_powershell_inline(ps_script, tag),
-            "彻底重启 WorkBuddy", self.btn_wb_restart
+            "彻底重启 %s" % label, self.btn_wb_restart
         )
 
     def _run_powershell_inline(self, script, tag, timeout=120):
@@ -4627,7 +4881,7 @@ class App:
         path_row = tk.Frame(info_box, bg=Theme.SUBTLE)
         path_row.pack(fill="x", pady=(8, 0))
         self._sk_local_path = tk.Label(
-            path_row, text="~/.workbuddy/skills", font=(FONT_MONO, 9),
+            path_row, text=self.SKILL_DIR_MAP.get("workbuddy", "~/.workbuddy/skills"), font=(FONT_MONO, 9),
             fg=Theme.TEXT_SEC, bg=Theme.SUBTLE, anchor="w"
         )
         self._sk_local_path.pack(side="left", fill="x", expand=True)

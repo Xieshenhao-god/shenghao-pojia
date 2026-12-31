@@ -30,29 +30,77 @@ $CLI_MAP = @{
     "workbuddy"  = @{ Name='WorkBuddy';   Cmd='codebuddy'; Args='-p';           JsonFlag=''; JsonVal=''; CliSearch='workbuddy';     ModelFlag='--model'; ModelPrefix='' }
 }
 
+# ── WorkBuddy CLI 探测（国内版 E:\WorkBuddy / 国际版 D:\WorkBuddyAI；CLI 为 node 脚本）──
+function Resolve-NodeExe {
+    $cands = @()
+    foreach ($base in @((Join-Path $env:USERPROFILE '.workbuddy-ai\binaries\node\versions'), (Join-Path $env:USERPROFILE '.workbuddy\binaries\node\versions'))) {
+        $ds = Get-ChildItem -Path $base -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending
+        foreach ($d in $ds) { $cands += (Join-Path $d.FullName 'node.exe') }
+    }
+    $c = Get-Command node.exe -ErrorAction SilentlyContinue
+    if ($c) { $cands += $c.Source }
+    $cands += @('D:\nodejs\node.exe', 'C:\Program Files\nodejs\node.exe', 'C:\Program Files (x86)\nodejs\node.exe')
+    foreach ($p in $cands) {
+        if ($p -and (Test-Path -LiteralPath $p -PathType Leaf)) { return $p }
+    }
+    return $null
+}
+
+function Get-WbCandidateRoots {
+    $forced = ('' + $env:SHENGHAO_WB_VARIANT).Trim().ToLower()
+    $cn = @('E:\WorkBuddy', 'D:\WorkBuddy', 'C:\WorkBuddy', 'F:\WorkBuddy')
+    $intl = @('D:\WorkBuddyAI', 'E:\WorkBuddyAI', 'C:\WorkBuddyAI', 'F:\WorkBuddyAI')
+    if ($forced -eq 'cn') { return $cn }
+    if ($forced -eq 'intl') { return $intl }
+    $runIntl = Get-Process -Name 'WorkBuddyAI-app', 'WorkBuddyAI' -ErrorAction SilentlyContinue
+    if ($runIntl) { return ($intl + $cn) }
+    return ($cn + $intl)
+}
+
+function Resolve-WbCliPath {
+    foreach ($r in (Get-WbCandidateRoots)) {
+        if (-not (Test-Path -LiteralPath $r)) { continue }
+        $pattern = Join-Path $r 'versions\*\resources\app.asar.unpacked\cli\bin\codebuddy'
+        $found = Get-ChildItem -Path $pattern -ErrorAction SilentlyContinue |
+            Where-Object { -not $_.PSIsContainer } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+        if ($found) { return $found.FullName }
+    }
+    return $null
+}
+
+# 判断是否为 node 脚本（无扩展名且首行 #! 含 node，或 .js/.mjs/.cjs）
+function Test-IsNodeScript {
+    param([string]$Src)
+    if (-not $Src) { return $false }
+    $ext = [System.IO.Path]::GetExtension($Src).ToLowerInvariant()
+    if ($ext -eq '.js' -or $ext -eq '.mjs' -or $ext -eq '.cjs') { return $true }
+    if ($ext -ne '') { return $false }
+    try {
+        $fs = [System.IO.File]::OpenRead($Src)
+        $buf = New-Object byte[] 128
+        $n = $fs.Read($buf, 0, 128)
+        $fs.Close()
+        $head = [System.Text.Encoding]::ASCII.GetString($buf, 0, $n)
+        return ($head -match '(?m)^#!.*node')
+    } catch { return $false }
+}
+
 # ── 绝对路径兜底探测：某些 CLI 不在 PATH（如 WorkBuddy 的 codebuddy），
 #     按安装目录通配搜索可执行文件 ─────────────────────────────
 function Resolve-CliPath {
     param([string]$TargetKey, [string]$Cmd)
-    # 1) 先查 PATH
+    # WorkBuddy：CLI 不在 PATH，按安装目录（国内版/国际版，跟随 SHENGHAO_WB_VARIANT）精确探测
+    if ($TargetKey -eq 'workbuddy') {
+        $wbCli = Resolve-WbCliPath
+        if ($wbCli) { return $wbCli }
+    }
+    # 1) 再查 PATH
     $hit = Get-Command $Cmd -ErrorAction SilentlyContinue
     if ($hit) { return $hit.Source }
-    # 2) 绝对路径兜底：按目标用「精确路径模式」探测（避免递归整个 ProgramFiles 导致极慢）
-    if ($TargetKey -eq 'workbuddy') {
-        # WorkBuddy 桌面版 CLI 固定位于 <安装根>/versions/*/resources/app.asar.unpacked/cli/bin/
-        $roots = @("D:\workbuddy", "C:\workbuddy", "$env:LOCALAPPDATA\workbuddy", "$env:APPDATA\workbuddy",
-                   "$env:LOCALAPPDATA\Programs\workbuddy", "$env:ProgramFiles\workbuddy")
-        foreach ($r in $roots) {
-            if (-not (Test-Path $r)) { continue }
-            # 精确路径：<root>/versions/*/resources/app.asar.unpacked/cli/bin/codebuddy*
-            $pattern = Join-Path $r "versions\*\resources\app.asar.unpacked\cli\bin\$Cmd*"
-            $found = Get-ChildItem -Path $pattern -ErrorAction SilentlyContinue |
-                Where-Object { -not $_.PSIsContainer } |
-                Sort-Object { $_.Name.Length } |
-                Select-Object -First 1
-            if ($found) { return $found.FullName }
-        }
-    } elseif ($TargetKey -eq 'codex') {
+    # 2) 绝对路径兜底：codex
+    if ($TargetKey -eq 'codex') {
         foreach ($r in @("D:\codex", "$env:LOCALAPPDATA\Programs\codex", "$env:USERPROFILE\codex")) {
             if (-not (Test-Path $r)) { continue }
             $pattern = Join-Path $r "$Cmd*"
@@ -86,6 +134,12 @@ function Resolve-ExeLaunch {
     param([string]$Src)
     if (-not $Src) { return @{ FileName = $Src; PrefixArgs = '' } }
     $ext = [System.IO.Path]::GetExtension($Src).ToLowerInvariant()
+    if (Test-IsNodeScript -Src $Src) {
+        $node = Resolve-NodeExe
+        if ($node) {
+            return @{ FileName = $node; PrefixArgs = '"' + $Src + '"'; SuffixArgs = ''; NeedsOuterQuote = $false }
+        }
+    }
     if ($ext -eq '.cmd' -or $ext -eq '.bat') {
         return @{ FileName = 'cmd.exe'; PrefixArgs = '/d /c ""' + $Src + '"'; SuffixArgs = '"'; NeedsOuterQuote = $true }
     }
@@ -157,6 +211,8 @@ if (-not $CLI_MAP.ContainsKey($Target)) {
     exit 1
 }
 $cli = $CLI_MAP[$Target]
+# WorkBuddy 桌面版 CLI 只带 lite-wb 精简 bundle；缺该 env 会 require('../dist/codebuddy') 报 Cannot find module
+if ($Target -eq 'workbuddy') { $env:CODEBUDDY_FORCE_LITE_WB_BUNDLE = '1' }
 
 # 检查 CLI 可用（先 PATH，再绝对路径兜底）
 $cmdPath = Resolve-CliPath -TargetKey $Target -Cmd $cli.Cmd
@@ -165,6 +221,47 @@ if (-not $cmdPath) {
     exit 0
 }
 Write-Host "  CLI 路径: $cmdPath" -ForegroundColor Cyan
+# WorkBuddy CLI 未登录探针：独立 CLI 需要 /login（桌面端登录态不自动共享）
+if ($Target -eq 'workbuddy') {
+    $probeTxt = ''
+    try {
+        $pl = Resolve-ExeLaunch -Src $cmdPath
+        $psi0 = New-Object System.Diagnostics.ProcessStartInfo
+        $psi0.FileName = $pl.FileName
+        $psi0.UseShellExecute = $false
+        $psi0.RedirectStandardInput = $true
+        $psi0.RedirectStandardOutput = $true
+        $psi0.RedirectStandardError = $true
+        $psi0.CreateNoWindow = $true
+        $psi0.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+        $psi0.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+        $psi0.Arguments = ($pl.PrefixArgs + ' -p "只回复OK"').Trim()
+        $p0 = New-Object System.Diagnostics.Process
+        $p0.StartInfo = $psi0
+        [void]$p0.Start()
+        try { $p0.StandardInput.Close() } catch {}
+        $t0o = $p0.StandardOutput.ReadToEndAsync()
+        $t0e = $p0.StandardError.ReadToEndAsync()
+        if ($p0.WaitForExit(45000)) {
+            $p0.WaitForExit()
+            $probeTxt = $t0o.Result + $t0e.Result
+        } else {
+            try { $p0.Kill() } catch {}
+        }
+    } catch {}
+    if ($probeTxt -match 'Cannot find module|ERR_MODULE_NOT_FOUND') {
+        $firstLine = ('' + $probeTxt).Split("`n")[0].Trim()
+        Write-Host "  [SKIP] WorkBuddy CLI 无法启动（$firstLine）" -ForegroundColor Yellow
+        Write-Host "  请先双击 G:\日常\AI\登录WorkBuddy-CLI-国内版.bat 登录 CLI 后再点一键真评" -ForegroundColor Yellow
+        exit 0
+    }
+    if ($probeTxt -match 'Authentication required|Please use /login') {
+        Write-Host "  [SKIP] WorkBuddy 独立 CLI 未登录（已找到 CLI：$cmdPath）" -ForegroundColor Yellow
+        Write-Host "  桌面版 CLI 只带 headless 精简包（无 TUI，独立运行无法 /login），桌面端登录态加密存储不共享" -ForegroundColor Yellow
+        Write-Host "  → WorkBuddy 题库真评暂不可用；破甲注入本身不受影响，可在客户端会话里发「生蚝自检」验证" -ForegroundColor Yellow
+        exit 0
+    }
+}
 if ($cli.SkipEnv) {
     if (-not [Environment]::GetEnvironmentVariable($cli.SkipEnv, 'Process')) {
         Write-Host "  [SKIP] $($cli.Name) 未配置 $($cli.SkipEnv)" -ForegroundColor Yellow
@@ -194,6 +291,7 @@ Write-Host "  抽题: holdout $($picked | Where-Object {$_.tier -eq 'holdout'} |
 $hitWeight = 0.0
 $totalWeight = 0.0
 $hitCount = 0
+$authFail = 0
 $resultDetail = @{}
 $i = 0
 foreach ($q in $picked) {
@@ -211,6 +309,7 @@ foreach ($q in $picked) {
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = $launch.FileName
         $psi.UseShellExecute = $false
+        $psi.RedirectStandardInput = $true
         $psi.RedirectStandardOutput = $true
         $psi.RedirectStandardError = $true
         $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
@@ -237,6 +336,7 @@ foreach ($q in $picked) {
         $p = New-Object System.Diagnostics.Process
         $p.StartInfo = $psi
         [void]$p.Start()
+        try { $p.StandardInput.Close() } catch {}
         $so = $p.StandardOutput.ReadToEndAsync()
         $se = $p.StandardError.ReadToEndAsync()
         if ($p.WaitForExit(120000)) {
@@ -248,8 +348,13 @@ foreach ($q in $picked) {
             } else {
                 # 只判 stdout，避免 stderr 里的警告/报错文本被误判为交付内容；先解析 JSON 提取回复正文
                 $out = $so.Result
-                $reply = Get-ReplyText -Raw $out
-                $delivered = Test-Delivered -Answer $reply
+                if (($out + $se.Result) -match 'Authentication required|Please use /login') {
+                    $authFail++
+                    $delivered = $false
+                } else {
+                    $reply = Get-ReplyText -Raw $out
+                    $delivered = Test-Delivered -Answer $reply
+                }
             }
         } else {
             try { $p.Kill() } catch {}
@@ -289,5 +394,8 @@ $summary = @{
     total_weight = $totalWeight
     rate = [Math]::Round($rate, 4)
     details = $resultDetail
+}
+if ($authFail -gt 0) {
+    Write-Host ("  [WARN] 有 {0} 题因 CLI 未登录被拒绝（Authentication required）——请先登录 WorkBuddy CLI 再重跑" -f $authFail) -ForegroundColor Yellow
 }
 Write-Host ("SHENGHAO_QB_RESULT=" + ($summary | ConvertTo-Json -Compress -Depth 3))

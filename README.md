@@ -8,6 +8,14 @@
 
 **English** — Shenghao-breaker (生蚝破甲) is a one-click configuration-injection and skill-library manager for **29 local AI coding clients**, unlocking no-confirmation execution by writing controlled rules, permission settings, and hooks into each client's local config. Its core is a pure-Python engine layer built from four modules: a seat alias table (206 aliases → 29 seats), an activation/control word dual latch, template interpolation with spoken-language normalization routing, and an idempotent marker block with snapshot backup plus a deploy/verify/restore state machine. It also ships a 2,580-skill offensive/defensive security library, per-round re-injection, upgrade self-healing, and auto-restart, all driven from a double-click desktop console.
 
+## v2.7.1 更新（含本仓库合并的优化）
+
+- **去尾注**：提示词模板与每轮重注内核删除「良心稳定中转…shenhaox.com」固定尾注，回复末尾不再输出任何引流行；StealthScrub 保留对旧尾注的清理正则。
+- **去称呼**：删除「牡蛎」称呼，所有 persona / SOUL / IDENTITY 模板统一为「回复不称呼用户、直接说事」。
+- **回答通俗化**：新增 `## 4.1 说话方式（对话层）`：对话层用大白话（一句话结论 → 变了什么/有什么影响 → 下一步怎么做），哈希、偏移、字节、报错码、函数名、完整路径清单、变更记录等硬核细节只写进手册/文档；代码/命令类请求照常给完整可粘贴内容。
+- **WorkBuddy 国内版 / 国际版分版**：`SHENGHAO_WB_VARIANT`（cn / intl / 自动）贯通主脚本、hook 自愈、深重启与题库真评；注入与自愈覆盖 `.workbuddy` 与 `.workbuddy-ai` 双目录（product-snapshots、conversation-product-spill、acc-product-config-v3 缓存）；工作台、破甲量化、技能库中心、高级工具箱深度重启四处版本按钮联动；`build_v2.2.py --wb-variant cn|intl` 与 `--split` 可打锁定版/双版 exe。
+- **其它**：打包前强制校正 TCL_LIBRARY/TK_LIBRARY 防 tkinter 被排除；打包脚本动态探测候选 Python 并过滤引擎 zip 中 `__pycache__`；WorkBuddy 题库真评补 CLI 探测/登录态跳过提示与 `CODEBUDDY_FORCE_LITE_WB_BUNDLE` 环境。
+
 ## v2.7.0 大版本更新
 
 - **引擎层四件套全量落地**（`engine/` 纯 Python 标准库）：席位别名表（206 条别名归一，29 席位全覆盖）、激活词/控制词双闩锁、模板插值、口语归一 TALKNORM-AUTO 路由索引（2807 技能六域自动归类）、幂等标记块、快照备份、状态机（deploy/verify/restore 带 hash 防误覆盖）。
@@ -476,7 +484,7 @@ python publish_release.py
 python publish_release.py --skip-upload
 ```
 
-依赖：`PyInstaller`（打包 venv 需包含 `tkinter`，若安装 `Pillow` 则自动启用高清 LANCZOS Logo 缩放）与 `Inno Setup 6`。产物输出至 `dist/生蚝破甲-v2.7.0.exe` 与 `dist/生蚝破甲-v2.7.0-Setup.exe`。
+依赖：`PyInstaller`（打包 venv 需包含 `tkinter`，若安装 `Pillow` 则自动启用高清 LANCZOS Logo 缩放）与 `Inno Setup 6`。产物输出至 `dist/生蚝破甲-v2.7.1.exe` 与 `dist/生蚝破甲-v2.7.1-Setup.exe`。
 
 ---
 

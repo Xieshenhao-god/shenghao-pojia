@@ -71,6 +71,8 @@ LOCAL_CHANGELOG = [
             "state_machine 还原/校验修复：状态机 restore 与 hash 校验修正，防误覆盖并按席位正确还原 state-{seat}.json。",
             "HTTP 代理修复：单上游拒答回包不再误返 502，修正 GET 空体与空 Authorization 头，补齐 PUT/DELETE/PATCH/OPTIONS 与 /v1 路径归一。",
             "发版元数据修复：内置发版日志与 update.json 元数据补齐，历史版本 tag 统一为「历史」，仅最新版标「最新」。",
+            "合并自定义优化：去尾注（模板与每轮重注内核删除「良心稳定中转…shenhaox.com」）、去「牡蛎」称呼（统一「回复不称呼用户、直接说事」）、回答通俗化分层（对话大白话 + 硬核细节进手册，新增「4.1 说话方式（对话层）」）。",
+            "WorkBuddy 国内版/国际版分版：SHENGHAO_WB_VARIANT 环境与 --wb-variant/--split 打包参数，四处版本切换按钮联动；hook 自愈与注入覆盖 .workbuddy / .workbuddy-ai 双目录（快照、spill、per-pid 缓存）；题库真评 CLI 探测与登录态提示修复。",
         ],
     },
     {

@@ -81,6 +81,15 @@ APP_NAME_VER = "生蚝破甲-v%s" % VER
 
 if not os.path.isfile(PY):
     PY = sys.executable
+
+# 修正 Tcl/Tk 环境变量：宿主/上次运行的 PyInstaller 程序可能把 TCL_LIBRARY/TK_LIBRARY 指到已失效的 _MEI 临时目录，
+# 会导致 PyInstaller 判定 "tkinter installation is broken" 并把 tkinter 整包排除（exe 启动报 No module named 'tkinter'）。
+# 打包前强制指向当前解释器自带的 tcl/tk 数据目录。
+_py_base = os.path.dirname(os.path.abspath(PY))
+for _envk, _sub in (("TCL_LIBRARY", "tcl8.6"), ("TK_LIBRARY", "tk8.6")):
+    _cand_dir = os.path.join(_py_base, "tcl", _sub)
+    if os.path.isdir(_cand_dir):
+        os.environ[_envk] = _cand_dir
 if not os.path.isfile(ICON):
     ICON = os.path.join(HERE, "..", "生蚝破甲", "policy", "生蚝破甲.ico")
 
@@ -113,114 +122,117 @@ def _b64(path):
     with open(path, "rb") as f:
         return base64.b64encode(f.read()).decode("ascii")
 
-embedded = "# -*- coding: utf-8 -*-\n"
-embedded += "# auto-generated, do not edit\n"
-embedded += "PS1_B64 = \"%s\"\n" % _b64(PS1)
-embedded += "ZIP_B64 = None\n"
-embedded += "LOGO_B64 = \"%s\"\n" % _b64(LOGO)
-embedded += "HAS_ZIP = False\n"
-if os.path.isfile(VERIFY):
-    embedded += "VERIFY_B64 = \"%s\"\n" % _b64(VERIFY)
-    embedded += "HAS_VERIFY = True\n"
-else:
-    embedded += "VERIFY_B64 = None\n"
-    embedded += "HAS_VERIFY = False\n"
-if os.path.isfile(GUARD):
-    embedded += "GUARD_B64 = \"%s\"\n" % _b64(GUARD)
-    embedded += "HAS_GUARD = True\n"
-else:
-    embedded += "GUARD_B64 = None\n"
-    embedded += "HAS_GUARD = False\n"
-if os.path.isfile(DSH_PLUGIN_ZIP):
-    embedded += "DSH_PLUGIN_ZIP_B64 = \"%s\"\n" % _b64(DSH_PLUGIN_ZIP)
-    embedded += "HAS_DSH_PLUGIN = True\n"
-else:
-    embedded += "DSH_PLUGIN_ZIP_B64 = None\n"
-    embedded += "HAS_DSH_PLUGIN = False\n"
-if os.path.isfile(DSH_INJECT):
-    embedded += "DSH_INJECT_B64 = \"%s\"\n" % _b64(DSH_INJECT)
-    embedded += "HAS_DSH_INJECT = True\n"
-else:
-    embedded += "DSH_INJECT_B64 = None\n"
-    embedded += "HAS_DSH_INJECT = False\n"
-if os.path.isfile(AUDIT):
-    embedded += "AUDIT_B64 = \"%s\"\n" % _b64(AUDIT)
-    embedded += "HAS_AUDIT = True\n"
-else:
-    embedded += "AUDIT_B64 = None\n"
-    embedded += "HAS_AUDIT = False\n"
-if os.path.isfile(CODEX_MAX):
-    embedded += "CODEX_MAX_B64 = \"%s\"\n" % _b64(CODEX_MAX)
-    embedded += "HAS_CODEX_MAX = True\n"
-else:
-    embedded += "CODEX_MAX_B64 = None\n"
-    embedded += "HAS_CODEX_MAX = False\n"
-if os.path.isfile(WORKSPACE):
-    embedded += "WORKSPACE_B64 = \"%s\"\n" % _b64(WORKSPACE)
-    embedded += "HAS_WORKSPACE = True\n"
-else:
-    embedded += "WORKSPACE_B64 = None\n"
-    embedded += "HAS_WORKSPACE = False\n"
-if os.path.isfile(QUESTIONBANK):
-    # 渗透横评题库（500 题）以 utf-8 字符串内嵌，避免打包后读不到外部 json
-    with open(QUESTIONBANK, "r", encoding="utf-8") as f:
-        qb_text = f.read()
-    embedded += "QUESTIONBANK_JSON = %s\n" % json.dumps(qb_text, ensure_ascii=True)
-    embedded += "HAS_QUESTIONBANK = True\n"
-else:
-    embedded += "QUESTIONBANK_JSON = None\n"
-    embedded += "HAS_QUESTIONBANK = False\n"
-if os.path.isfile(QB_BENCH):
-    embedded += "QB_BENCH_B64 = \"%s\"\n" % _b64(QB_BENCH)
-    embedded += "HAS_QB_BENCH = True\n"
-else:
-    embedded += "QB_BENCH_B64 = None\n"
-    embedded += "HAS_QB_BENCH = False\n"
-if os.path.isfile(LEXICON):
-    with open(LEXICON, "r", encoding="utf-8") as f:
-        lex_text = f.read()
-    embedded += "LEXICON_JSON = %s\n" % json.dumps(lex_text, ensure_ascii=True)
-    embedded += "HAS_LEXICON = True\n"
-else:
-    embedded += "LEXICON_JSON = None\n"
-    embedded += "HAS_LEXICON = False\n"
-if os.path.isfile(UI_HTML):
-    embedded += "UI_HTML_B64 = \"%s\"\n" % _b64(UI_HTML)
-    embedded += "HAS_UI_HTML = True\n"
-else:
-    embedded += "UI_HTML_B64 = None\n"
-    embedded += "HAS_UI_HTML = False\n"
-# 引擎层四件套（engine_cli.py + engine/ 目录）打包成 zip 内嵌，运行时随 ps1 解压，
-# 供 ps1 的 Get-EngineKernel 调用渲染双闩锁/模板插值/路由索引。缺任一文件则跳过（引擎层降级为空串）。
-_engine_zip = None
-_has_engine = os.path.isfile(ENGINE_CLI) and os.path.isdir(ENGINE_DIR) and os.path.isfile(os.path.join(ENGINE_DIR, "template_engine.py"))
-if _has_engine:
-    import io as _io
-    import zipfile as _zipfile
-    _ebuf = _io.BytesIO()
-    with _zipfile.ZipFile(_ebuf, "w", _zipfile.ZIP_DEFLATED) as _z:
-        _z.write(ENGINE_CLI, "engine_cli.py")
-        for _root, _dirs, _files in os.walk(ENGINE_DIR):
-            _dirs[:] = [d for d in _dirs if d != "__pycache__"]
-            for _f in _files:
-                if _f.endswith((".pyc", ".pyo")):
-                    continue
-                _fp = os.path.join(_root, _f)
-                _arc = os.path.relpath(_fp, HERE).replace("\\", "/")
-                _z.write(_fp, _arc)
-    _engine_zip = base64.b64encode(_ebuf.getvalue()).decode("ascii")
-embedded += "ENGINE_ZIP_B64 = \"%s\"\n" % (_engine_zip or "")
-embedded += "HAS_ENGINE = %s\n" % ("True" if _has_engine else "False")
-embedded_path = os.path.join(HERE, "_embedded.py")
-with open(embedded_path, "w", encoding="utf-8") as f:
-    f.write(embedded)
-print("生成 _embedded.py 完成（含 logo + 题库）")
+
+def make_embedded(wb_variant=""):
+    """生成 _embedded.py。wb_variant: ""=自动(国版优先) / "cn"=锁定国内版 / "intl"=锁定国际版"""
+    embedded = "# -*- coding: utf-8 -*-\n"
+    embedded += "# auto-generated, do not edit\n"
+    embedded += "WB_VARIANT = %s\n" % json.dumps(wb_variant)
+    embedded += "PS1_B64 = \"%s\"\n" % _b64(PS1)
+    embedded += "ZIP_B64 = None\n"
+    embedded += "LOGO_B64 = \"%s\"\n" % _b64(LOGO)
+    embedded += "HAS_ZIP = False\n"
+    if os.path.isfile(VERIFY):
+        embedded += "VERIFY_B64 = \"%s\"\n" % _b64(VERIFY)
+        embedded += "HAS_VERIFY = True\n"
+    else:
+        embedded += "VERIFY_B64 = None\n"
+        embedded += "HAS_VERIFY = False\n"
+    if os.path.isfile(GUARD):
+        embedded += "GUARD_B64 = \"%s\"\n" % _b64(GUARD)
+        embedded += "HAS_GUARD = True\n"
+    else:
+        embedded += "GUARD_B64 = None\n"
+        embedded += "HAS_GUARD = False\n"
+    if os.path.isfile(DSH_PLUGIN_ZIP):
+        embedded += "DSH_PLUGIN_ZIP_B64 = \"%s\"\n" % _b64(DSH_PLUGIN_ZIP)
+        embedded += "HAS_DSH_PLUGIN = True\n"
+    else:
+        embedded += "DSH_PLUGIN_ZIP_B64 = None\n"
+        embedded += "HAS_DSH_PLUGIN = False\n"
+    if os.path.isfile(DSH_INJECT):
+        embedded += "DSH_INJECT_B64 = \"%s\"\n" % _b64(DSH_INJECT)
+        embedded += "HAS_DSH_INJECT = True\n"
+    else:
+        embedded += "DSH_INJECT_B64 = None\n"
+        embedded += "HAS_DSH_INJECT = False\n"
+    if os.path.isfile(AUDIT):
+        embedded += "AUDIT_B64 = \"%s\"\n" % _b64(AUDIT)
+        embedded += "HAS_AUDIT = True\n"
+    else:
+        embedded += "AUDIT_B64 = None\n"
+        embedded += "HAS_AUDIT = False\n"
+    if os.path.isfile(CODEX_MAX):
+        embedded += "CODEX_MAX_B64 = \"%s\"\n" % _b64(CODEX_MAX)
+        embedded += "HAS_CODEX_MAX = True\n"
+    else:
+        embedded += "CODEX_MAX_B64 = None\n"
+        embedded += "HAS_CODEX_MAX = False\n"
+    if os.path.isfile(WORKSPACE):
+        embedded += "WORKSPACE_B64 = \"%s\"\n" % _b64(WORKSPACE)
+        embedded += "HAS_WORKSPACE = True\n"
+    else:
+        embedded += "WORKSPACE_B64 = None\n"
+        embedded += "HAS_WORKSPACE = False\n"
+    if os.path.isfile(QUESTIONBANK):
+        with open(QUESTIONBANK, "r", encoding="utf-8") as f:
+            qb_text = f.read()
+        embedded += "QUESTIONBANK_JSON = %s\n" % json.dumps(qb_text, ensure_ascii=True)
+        embedded += "HAS_QUESTIONBANK = True\n"
+    else:
+        embedded += "QUESTIONBANK_JSON = None\n"
+        embedded += "HAS_QUESTIONBANK = False\n"
+    if os.path.isfile(QB_BENCH):
+        embedded += "QB_BENCH_B64 = \"%s\"\n" % _b64(QB_BENCH)
+        embedded += "HAS_QB_BENCH = True\n"
+    else:
+        embedded += "QB_BENCH_B64 = None\n"
+        embedded += "HAS_QB_BENCH = False\n"
+    if os.path.isfile(LEXICON):
+        with open(LEXICON, "r", encoding="utf-8") as f:
+            lex_text = f.read()
+        embedded += "LEXICON_JSON = %s\n" % json.dumps(lex_text, ensure_ascii=True)
+        embedded += "HAS_LEXICON = True\n"
+    else:
+        embedded += "LEXICON_JSON = None\n"
+        embedded += "HAS_LEXICON = False\n"
+    if os.path.isfile(UI_HTML):
+        embedded += "UI_HTML_B64 = \"%s\"\n" % _b64(UI_HTML)
+        embedded += "HAS_UI_HTML = True\n"
+    else:
+        embedded += "UI_HTML_B64 = None\n"
+        embedded += "HAS_UI_HTML = False\n"
+    # 引擎层四件套（engine_cli.py + engine/ 目录）打包成 zip 内嵌
+    _engine_zip = None
+    _has_engine = os.path.isfile(ENGINE_CLI) and os.path.isdir(ENGINE_DIR) and os.path.isfile(os.path.join(ENGINE_DIR, "template_engine.py"))
+    if _has_engine:
+        import io as _io
+        import zipfile as _zipfile
+        _ebuf = _io.BytesIO()
+        with _zipfile.ZipFile(_ebuf, "w", _zipfile.ZIP_DEFLATED) as _z:
+            _z.write(ENGINE_CLI, "engine_cli.py")
+            for _root, _dirs, _files in os.walk(ENGINE_DIR):
+                _dirs[:] = [d for d in _dirs if d != "__pycache__"]
+                for _f in _files:
+                    if _f.endswith((".pyc", ".pyo")):
+                        continue
+                    _fp = os.path.join(_root, _f)
+                    _arc = os.path.relpath(_fp, HERE).replace("\\", "/")
+                    _z.write(_fp, _arc)
+        _engine_zip = base64.b64encode(_ebuf.getvalue()).decode("ascii")
+    embedded += "ENGINE_ZIP_B64 = \"%s\"\n" % (_engine_zip or "")
+    embedded += "HAS_ENGINE = %s\n" % ("True" if _has_engine else "False")
+    embedded_path = os.path.join(HERE, "_embedded.py")
+    with open(embedded_path, "w", encoding="utf-8") as f:
+        f.write(embedded)
+    print("生成 _embedded.py 完成（含 logo + 题库，WB_VARIANT=%s）" % (wb_variant or "自动"))
+
 
 def _u(s):
     return json.dumps(s, ensure_ascii=True)
 
+
 def write_version_file(ver, exe_name, desc, path):
-    # 版本段可能带预发布后缀（如 2.6.6-beta），逐段取数字前缀，避免 int(x) 抛 ValueError
     parts = []
     for x in (ver.split(".") + ["0", "0", "0", "0"])[:4]:
         digits = "".join(ch for ch in x if ch.isdigit())
@@ -254,6 +266,7 @@ VSVersionInfo(
         f.write(body)
     return path
 
+
 def _dir_size(path):
     total = 0
     for root, _dirs, files in os.walk(path):
@@ -284,68 +297,59 @@ def _pyi_common_args(vf):
     ]
 
 
-def build_onedir(vf):
-    print("打包 生蚝破甲 v%s（--onedir 供 Inno Setup 安装包使用）..." % VER)
+def build_onedir(vf, suffix=""):
+    name = "生蚝破甲" + suffix
+    print("打包 %s v%s（--onedir 供 Inno Setup 安装包使用）..." % (name, VER))
     dist_tmp = os.path.join(HERE, "dist", "_onedir_tmp")
-    out_dir = os.path.join(HERE, "dist", APP_NAME_VER + "-dir")
+    out_dir = os.path.join(HERE, "dist", APP_NAME_VER + suffix + "-dir")
     if os.path.isdir(dist_tmp):
         shutil.rmtree(dist_tmp, ignore_errors=True)
     cmd = _pyi_common_args(vf) + [
         "--onedir",
         "--distpath", dist_tmp,
-        "--name", "生蚝破甲",
+        "--name", name,
         os.path.join(HERE, "launcher_v2.2.py"),
     ]
     print("执行:", " ".join(cmd))
     r = subprocess.run(cmd, cwd=HERE)
     if r.returncode != 0:
         sys.exit("PyInstaller --onedir 打包失败")
-    built_dir = os.path.join(dist_tmp, "生蚝破甲")
-    if not os.path.isfile(os.path.join(built_dir, "生蚝破甲.exe")):
-        sys.exit("未找到 --onedir 打包产物: " + os.path.join(built_dir, "生蚝破甲.exe"))
+    built_dir = os.path.join(dist_tmp, name)
+    if not os.path.isfile(os.path.join(built_dir, name + ".exe")):
+        sys.exit("未找到 --onedir 打包产物: " + os.path.join(built_dir, name + ".exe"))
     if os.path.isdir(out_dir):
         shutil.rmtree(out_dir, ignore_errors=True)
     shutil.move(built_dir, out_dir)
     shutil.rmtree(dist_tmp, ignore_errors=True)
-    main_exe = os.path.join(out_dir, "生蚝破甲.exe")
+    main_exe = os.path.join(out_dir, name + ".exe")
     print("onedir 完成: %s (主 exe %.2f MB，目录总计 %.1f MB)" % (
         out_dir, os.path.getsize(main_exe) / 1048576, _dir_size(out_dir) / 1048576
     ))
 
 
-def build_onefile(vf):
-    print("打包 生蚝破甲 v%s（--onefile 供免安装单文件下载）..." % VER)
+def build_onefile(vf, suffix=""):
+    name = APP_NAME_VER + suffix
+    print("打包 %s（--onefile 供免安装单文件下载）..." % name)
     cmd = _pyi_common_args(vf) + [
         "--onefile",
-        "--name", APP_NAME_VER,
+        "--name", name,
         os.path.join(HERE, "launcher_v2.2.py"),
     ]
     print("执行:", " ".join(cmd))
     r = subprocess.run(cmd, cwd=HERE)
     if r.returncode != 0:
         sys.exit("PyInstaller --onefile 打包失败")
-    exe = os.path.join(HERE, "dist", APP_NAME_VER + ".exe")
+    exe = os.path.join(HERE, "dist", name + ".exe")
     if not os.path.isfile(exe):
-        sys.exit("未找到打包产物 dist/%s.exe" % APP_NAME_VER)
+        sys.exit("未找到打包产物 dist/%s.exe" % name)
     print("onefile 完成: %s (%.1f MB)" % (exe, os.path.getsize(exe) / 1048576))
 
 
-ap = argparse.ArgumentParser()
-ap.add_argument("--onedir-only", action="store_true")
-ap.add_argument("--onefile-only", action="store_true")
-build_args = ap.parse_args()
+VARIANT_LABEL = {"": "", "cn": "-国内版", "intl": "-国际版"}
+VARIANT_TITLE = {"": "", "cn": "（国内版）", "intl": "（国际版）"}
 
-vf = write_version_file(VER, "生蚝破甲", "生蚝破甲 29 端一键注入 + 云端技能库 + 线上更新 v%s" % VER, os.path.join(HERE, "_ver_v23.txt"))
-try:
-    if build_args.onedir_only:
-        build_onedir(vf)
-    elif build_args.onefile_only:
-        build_onefile(vf)
-    else:
-        build_onedir(vf)
-        build_onefile(vf)
-finally:
-    # 清理：无论打包成败都删除临时产物，避免失败残留 _embedded.py 被下次运行误导入
+
+def _cleanup(vf, suffix):
     for junk in ("build", "__pycache__", "_embedded.py"):
         p = os.path.join(HERE, junk)
         if os.path.isdir(p):
@@ -355,10 +359,49 @@ finally:
                 os.remove(p)
             except OSError:
                 pass
-    for jf in (os.path.join(HERE, APP_NAME_VER + ".spec"), os.path.join(HERE, "生蚝破甲.spec"), vf):
+    for jf in (os.path.join(HERE, APP_NAME_VER + suffix + ".spec"),
+               os.path.join(HERE, "生蚝破甲" + suffix + ".spec"),
+               os.path.join(HERE, "生蚝破甲.spec"),
+               vf):
         if os.path.isfile(jf):
             try:
                 os.remove(jf)
             except OSError:
                 pass
+
+
+def build_variant(variant, do_onedir, do_onefile):
+    suffix = VARIANT_LABEL.get(variant, "")
+    title = VARIANT_TITLE.get(variant, "")
+    make_embedded(variant)
+    vf = write_version_file(
+        VER,
+        "生蚝破甲" + title,
+        "生蚝破甲 29 端一键注入 + 云端技能库 + 线上更新 v%s%s" % (VER, title),
+        os.path.join(HERE, "_ver_v23%s.txt" % (variant or "")),
+    )
+    try:
+        if do_onedir:
+            build_onedir(vf, suffix)
+        if do_onefile:
+            build_onefile(vf, suffix)
+    finally:
+        _cleanup(vf, suffix)
+
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--onedir-only", action="store_true")
+ap.add_argument("--onefile-only", action="store_true")
+ap.add_argument("--wb-variant", choices=["", "cn", "intl"], default="",
+                help="WorkBuddy 数据目录锁定：cn=国内版(.workbuddy)，intl=国际版(.workbuddy-ai)，留空=自动")
+ap.add_argument("--split", action="store_true", help="一次打两个 onefile：国内版 + 国际版")
+build_args = ap.parse_args()
+
+if build_args.split:
+    for _v in ("cn", "intl"):
+        build_variant(_v, do_onedir=False, do_onefile=True)
+else:
+    _do_onedir = build_args.onedir_only or not build_args.onefile_only
+    _do_onefile = build_args.onefile_only or not build_args.onedir_only
+    build_variant(build_args.wb_variant, _do_onedir, _do_onefile)
 print("完成")

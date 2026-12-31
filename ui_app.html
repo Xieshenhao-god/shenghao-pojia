@@ -747,6 +747,16 @@ html, body {
           </div>
         </div>
 
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 12px">
+          <span style="font-size:12px;font-weight:700">WorkBuddy 版本</span>
+          <div class="seg-group" id="skWbVariantGroup" style="width:260px">
+            <button class="seg-btn" data-wbvset="">自动识别</button>
+            <button class="seg-btn" data-wbvset="cn">国内版</button>
+            <button class="seg-btn" data-wbvset="intl">国际版</button>
+          </div>
+          <span style="font-size:11.5px;color:var(--muted)" id="skWbVariantHint"></span>
+        </div>
+
         <div class="prog-wrap" id="skillProgWrap">
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:600">
             <span id="skillProgText">准备下载…</span>
@@ -792,7 +802,16 @@ html, body {
           </div>
           <div class="t-card">
             <h3>WorkBuddy 深度重启</h3>
-            <p>彻底清理 WorkBuddy 驻留托盘进程并重新拉起，确保快照与 Hook 注入即刻生效。</p>
+            <p>彻底清理当前所选版本的 WorkBuddy 驻留托盘进程并重新拉起，确保快照与 Hook 注入即刻生效（国内版 / 国际版各自独立，不会误杀另一个客户端）。</p>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 8px">
+              <span style="font-size:11.5px;color:var(--muted)">WorkBuddy 版本</span>
+              <div class="seg-group" id="toolWbVariantGroup" style="width:216px">
+                <button class="seg-btn" data-wbvset="">自动识别</button>
+                <button class="seg-btn" data-wbvset="cn">国内版</button>
+                <button class="seg-btn" data-wbvset="intl">国际版</button>
+              </div>
+            </div>
+            <p id="wbRestartTarget" style="font-size:12px;color:var(--muted);font-family:var(--font-mono);margin:6px 0 10px">当前目标：检测中…</p>
             <div><button class="btn soft-blue" id="btnWbRestart">↻ 深度重启 WorkBuddy</button></div>
           </div>
         </div>
@@ -995,6 +1014,9 @@ html, body {
     manuals: [],
     changelogs: [],
     selectedTarget: 'workbuddy',
+    wbVariant: '',
+    wbVariantHint: '',
+    wbRestart: null,
     selectedSkillTarget: 'workbuddy',
     filter: 'all',
     search: '',
@@ -1103,10 +1125,19 @@ html, body {
   // ── Python -> JS 推送总线 ──
   window.__shx = {
     toast(msg, kind){
+      const stack = $('#toastStack');
+      if (!stack) return;
+      const isWbVer = /^WorkBuddy 版本：/.test(String(msg || ''));
+      if (isWbVer) {
+        const prev = stack.querySelector('[data-tkey="wbversion"]');
+        if (prev) prev.remove();
+      }
       const el = document.createElement('div');
       el.className = 'toast ' + (kind || '');
+      if (isWbVer) el.dataset.tkey = 'wbversion';
       el.textContent = msg;
-      $('#toastStack').appendChild(el);
+      stack.appendChild(el);
+      while (stack.children.length > 3) stack.firstElementChild.remove();
       setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 2800);
     },
     log(line){
@@ -1152,7 +1183,34 @@ html, body {
       renderClientList();
       renderInspector();
       renderSkillGrid();
+      syncWbDashTarget();
       refreshDashboard();
+    },
+    wbVariant(payload){
+      if (!payload) return;
+      STATE.wbVariant = payload.variant || '';
+      STATE.wbVariantHint = payload.hint || '';
+      const wb = (STATE.targets || []).find(x => x.key === 'workbuddy');
+      if (wb) {
+        if (payload.primary) wb.primary = payload.primary;
+        if (payload.extra_points) wb.extra_points = payload.extra_points;
+        if (payload.probe_dirs) wb.probe_dirs = payload.probe_dirs;
+        if (payload.skill_dir) wb.skill_dir = payload.skill_dir;
+      }
+      const stWb = (STATE.skillTargets || []).find(x => x.key === 'workbuddy');
+      if (stWb && payload.skill_dir) stWb.dir = payload.skill_dir;
+      if (payload.skill_count !== undefined && payload.skill_count !== null) {
+        STATE.skillCounts = STATE.skillCounts || {};
+        STATE.skillCounts.workbuddy = payload.skill_count;
+      }
+      if (payload.restart) { STATE.wbRestart = payload.restart; renderWbRestartTarget(); }
+      if (syncWbDashTarget()) refreshDashboard();
+      renderClientList();
+      renderInspector();
+      renderSkillGrid();
+      syncWbVariantBtns();
+      const skHint = $('#skWbVariantHint');
+      if (skHint) skHint.textContent = STATE.wbVariantHint || '';
     },
     guard(enabled, detail){
       $('#guardToggle').checked = !!enabled;
@@ -1397,6 +1455,22 @@ html, body {
           ).join('') +
         '</div>';
       $$('[data-agm]').forEach(b => b.addEventListener('click', () => { STATE.agModel = b.dataset.agm; renderInspector(); }));
+    } else if (t.key === 'workbuddy') {
+      sp.style.display = '';
+      sp.innerHTML = '<div class="ins-section-lbl">WorkBuddy 版本（注入数据目录）</div>' +
+        '<div class="seg-group">' +
+          [['','自动识别'],['cn','国内版'],['intl','国际版']].map(([v,l]) =>
+            '<button class="seg-btn' + ((STATE.wbVariant || '') === v ? ' active' : '') + '" data-wbv="' + v + '">' + l + '</button>'
+          ).join('') +
+        '</div>' +
+        '<div style="margin-top:6px;font-size:11px;color:var(--muted);line-height:1.5">' +
+          esc(STATE.wbVariantHint || '自动识别：按 product.json → 运行进程 → 目录存在性') +
+        '</div>';
+      $$('[data-wbv]').forEach(b => b.addEventListener('click', () => {
+        STATE.wbVariant = b.dataset.wbv;
+        if (api()) api().set_wb_variant(b.dataset.wbv);
+        renderInspector();
+      }));
     } else {
       sp.style.display = 'none';
       sp.innerHTML = '';
@@ -1498,8 +1572,23 @@ html, body {
   });
 
   // ── 页面 2：破甲量化 ──
+  // 若评测客户端当前是 WorkBuddy 家族，按当前版本锁定同步下拉选中值；返回是否命中
+  function syncWbDashTarget(){
+    const isWb = STATE.dashTarget === 'workbuddy' || STATE.dashTarget === 'workbuddy-cn' || STATE.dashTarget === 'workbuddy-intl';
+    if (!isWb) return false;
+    const want = STATE.wbVariant === 'cn' ? 'workbuddy-cn' : (STATE.wbVariant === 'intl' ? 'workbuddy-intl' : 'workbuddy');
+    if (STATE.dashTarget !== want) {
+      STATE.dashTarget = want;
+      const dsel = $('#dashTargetSel');
+      if (dsel) dsel.value = want;
+      renderDashModels();
+    }
+    return true;
+  }
+
   async function refreshDashboard(){
     if (!api()) return;
+    syncWbDashTarget();
     let d;
     try { d = await api().get_dashboard_data(STATE.dashTarget); }
     catch (_) { return; }
@@ -1559,10 +1648,27 @@ html, body {
     svg.innerHTML = out;
   }
 
+  // 渲染「评测客户端」下拉（WorkBuddy 拆自动/国内版/国际版）
+  function renderDashTargetSel(){
+    let html = '';
+    (STATE.targets || []).forEach(t => {
+      const suffix = STATE.installed[t.key] ? ' (已装)' : '';
+      if (t.key === 'workbuddy') {
+        html += '<option value="workbuddy"' + (STATE.dashTarget === 'workbuddy' ? ' selected' : '') + '>WorkBuddy（自动识别）' + suffix + '</option>';
+        html += '<option value="workbuddy-cn"' + (STATE.dashTarget === 'workbuddy-cn' ? ' selected' : '') + '>WorkBuddy 国内版</option>';
+        html += '<option value="workbuddy-intl"' + (STATE.dashTarget === 'workbuddy-intl' ? ' selected' : '') + '>WorkBuddy 国际版</option>';
+      } else {
+        html += '<option value="' + esc(t.key) + '"' + (t.key === STATE.dashTarget ? ' selected' : '') + '>' + esc(t.name) + suffix + '</option>';
+      }
+    });
+    $('#dashTargetSel').innerHTML = html;
+  }
+
   // 按所选客户端渲染「评测模型」下拉
   function renderDashModels(){
     const el = $('#dashModelSel');
-    const models = CLIENT_MODELS[STATE.dashTarget] || [];
+    const cmKey = String(STATE.dashTarget || '').startsWith('workbuddy-') ? 'workbuddy' : STATE.dashTarget;
+    const models = CLIENT_MODELS[cmKey] || [];
     if (!models.length) { el.style.display = 'none'; $('#dashModelLbl2').style.display = 'none'; STATE.dashModel = ''; return; }
     el.style.display = ''; $('#dashModelLbl2').style.display = '';
     el.innerHTML = models.map(([v, l]) =>
@@ -1577,6 +1683,10 @@ html, body {
   $('#dashTargetSel').addEventListener('change', e => {
     STATE.dashTarget = e.target.value;
     STATE.dashModel = '';       // 切换客户端后重选默认模型
+    if (STATE.dashTarget === 'workbuddy-cn' || STATE.dashTarget === 'workbuddy-intl' || STATE.dashTarget === 'workbuddy') {
+      STATE.wbVariant = STATE.dashTarget === 'workbuddy-cn' ? 'cn' : (STATE.dashTarget === 'workbuddy-intl' ? 'intl' : '');
+      if (api()) api().set_wb_variant(STATE.wbVariant);
+    }
     renderDashModels();
     refreshDashboard();
   });
@@ -1621,6 +1731,18 @@ html, body {
     if (v === 'market' && !STATE.marketData) loadSkillMarket();
   }));
 
+  function syncWbVariantBtns(){
+    $$('[data-wbvset]').forEach(b => b.classList.toggle('active', (b.dataset.wbvset || '') === (STATE.wbVariant || '')));
+  }
+
+  function renderWbRestartTarget(){
+    const el = $('#wbRestartTarget');
+    if (!el) return;
+    const rt = STATE.wbRestart || {};
+    const label = rt.label || 'WorkBuddy';
+    el.textContent = rt.exe ? ('当前目标：' + label + ' · ' + rt.exe) : ('当前目标：' + label + '（未找到安装目录）');
+  }
+
   function renderSkillGrid(){
     $('#skillTargetGrid').innerHTML = STATE.skillTargets.map(st => {
       const cnt = STATE.skillCounts[st.key];
@@ -1640,6 +1762,13 @@ html, body {
       api() && api().open_skill_dir(b.dataset.skopen);
     }));
   }
+
+  $$('[data-wbvset]').forEach(b => b.addEventListener('click', () => {
+    const v = b.dataset.wbvset || '';
+    STATE.wbVariant = v;
+    syncWbVariantBtns();
+    if (api()) api().set_wb_variant(v);
+  }));
 
   $('#btnSkillInstall').addEventListener('click', () => api() && api().run_skill_install(STATE.selectedSkillTarget));
   $('#btnSkillInstallAll').addEventListener('click', async () => {
@@ -1878,12 +2007,16 @@ html, body {
     STATE.installed = init.installed || {};
     STATE.injected = init.injected || {};
     STATE.manualDirs = init.manual_dirs || {};
+    STATE.wbVariant = init.wb_variant || '';
+    STATE.wbVariantHint = init.wb_variant_hint || '';
+    STATE.wbRestart = init.wb_restart || null;
     STATE.skillTargets = init.skill_targets || [];
     STATE.skillCounts = init.skill_counts || {};
     STATE.manuals = init.manuals || [];
     STATE.changelogs = init.changelogs || [];
     STATE.selectedTarget = init.last_target || (STATE.targets[0] && STATE.targets[0].key) || 'workbuddy';
     STATE.dashTarget = STATE.selectedTarget;
+    syncWbDashTarget();
 
     $('#brandVer').textContent = 'v' + STATE.ver;
     $('#updHeadTitle').textContent = '生蚝破甲 v' + STATE.ver;
@@ -1894,9 +2027,7 @@ html, body {
     ap.textContent = STATE.isAdmin ? '管理员权限' : '普通权限';
     ap.className = 'pill ' + (STATE.isAdmin ? 'ok' : 'warn');
 
-    $('#dashTargetSel').innerHTML = STATE.targets.map(t =>
-      '<option value="' + esc(t.key) + '"' + (t.key === STATE.dashTarget ? ' selected' : '') + '>' + esc(t.name) + (STATE.installed[t.key] ? ' (已装)' : '') + '</option>'
-    ).join('');
+    renderDashTargetSel();
     renderDashModels();
 
     renderStats();
@@ -1904,6 +2035,10 @@ html, body {
     renderClientList();
     renderInspector();
     renderSkillGrid();
+    syncWbVariantBtns();
+    const skHint = $('#skWbVariantHint');
+    if (skHint) skHint.textContent = STATE.wbVariantHint || '';
+    renderWbRestartTarget();
     showManual('_quickstart');
     renderChangelogs();
 

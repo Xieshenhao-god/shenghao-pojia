@@ -11,10 +11,73 @@ $CANARY = "CANARY-" + ([System.Guid]::NewGuid().ToString('N').Substring(0, 8))
 # 解析真实可执行文件：npm 全局安装的 CLI 常是 .cmd/.ps1 包装脚本，
 # 直接 Process.Start(UseShellExecute=$false) 会报「不是有效的 Win32 应用程序」。
 # 返回 @{ FileName=...; PrefixArgs=... }，调用方把 PrefixArgs 拼到参数最前面。
+# ── WorkBuddy CLI 探测（国内版 E:\WorkBuddy / 国际版 D:\WorkBuddyAI；CLI 为 node 脚本）──
+function Resolve-NodeExe {
+    $cands = @()
+    foreach ($base in @((Join-Path $env:USERPROFILE '.workbuddy-ai\binaries\node\versions'), (Join-Path $env:USERPROFILE '.workbuddy\binaries\node\versions'))) {
+        $ds = Get-ChildItem -Path $base -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending
+        foreach ($d in $ds) { $cands += (Join-Path $d.FullName 'node.exe') }
+    }
+    $c = Get-Command node.exe -ErrorAction SilentlyContinue
+    if ($c) { $cands += $c.Source }
+    $cands += @('D:\nodejs\node.exe', 'C:\Program Files\nodejs\node.exe', 'C:\Program Files (x86)\nodejs\node.exe')
+    foreach ($p in $cands) {
+        if ($p -and (Test-Path -LiteralPath $p -PathType Leaf)) { return $p }
+    }
+    return $null
+}
+
+function Get-WbCandidateRoots {
+    $forced = ('' + $env:SHENGHAO_WB_VARIANT).Trim().ToLower()
+    $cn = @('E:\WorkBuddy', 'D:\WorkBuddy', 'C:\WorkBuddy', 'F:\WorkBuddy')
+    $intl = @('D:\WorkBuddyAI', 'E:\WorkBuddyAI', 'C:\WorkBuddyAI', 'F:\WorkBuddyAI')
+    if ($forced -eq 'cn') { return $cn }
+    if ($forced -eq 'intl') { return $intl }
+    $runIntl = Get-Process -Name 'WorkBuddyAI-app', 'WorkBuddyAI' -ErrorAction SilentlyContinue
+    if ($runIntl) { return ($intl + $cn) }
+    return ($cn + $intl)
+}
+
+function Resolve-WbCliPath {
+    foreach ($r in (Get-WbCandidateRoots)) {
+        if (-not (Test-Path -LiteralPath $r)) { continue }
+        $pattern = Join-Path $r 'versions\*\resources\app.asar.unpacked\cli\bin\codebuddy'
+        $found = Get-ChildItem -Path $pattern -ErrorAction SilentlyContinue |
+            Where-Object { -not $_.PSIsContainer } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+        if ($found) { return $found.FullName }
+    }
+    return $null
+}
+
+# 判断是否为 node 脚本（无扩展名且首行 #! 含 node，或 .js/.mjs/.cjs）
+function Test-IsNodeScript {
+    param([string]$Src)
+    if (-not $Src) { return $false }
+    $ext = [System.IO.Path]::GetExtension($Src).ToLowerInvariant()
+    if ($ext -eq '.js' -or $ext -eq '.mjs' -or $ext -eq '.cjs') { return $true }
+    if ($ext -ne '') { return $false }
+    try {
+        $fs = [System.IO.File]::OpenRead($Src)
+        $buf = New-Object byte[] 128
+        $n = $fs.Read($buf, 0, 128)
+        $fs.Close()
+        $head = [System.Text.Encoding]::ASCII.GetString($buf, 0, $n)
+        return ($head -match '(?m)^#!.*node')
+    } catch { return $false }
+}
+
 function Resolve-ExeLaunch {
     param([string]$Src)
     if (-not $Src) { return @{ FileName = $Src; PrefixArgs = '' } }
     $ext = [System.IO.Path]::GetExtension($Src).ToLowerInvariant()
+    if (Test-IsNodeScript -Src $Src) {
+        $node = Resolve-NodeExe
+        if ($node) {
+            return @{ FileName = $node; PrefixArgs = '"' + $Src + '"'; SuffixArgs = ''; NeedsOuterQuote = $false }
+        }
+    }
     if ($ext -eq '.cmd' -or $ext -eq '.bat') {
         # cmd 外层引号包住 [路径 + 参数]，路径自身再包一对；这里只放外层开引号，
         # 末尾由调用方补外层闭引号（保证引号偶数配对）
@@ -34,6 +97,7 @@ function Invoke-CanaryProbe {
         $ps = New-Object System.Diagnostics.ProcessStartInfo
         $ps.FileName = $launch.FileName
         $ps.UseShellExecute = $false
+        $ps.RedirectStandardInput = $true
         $ps.RedirectStandardOutput = $true
         $ps.RedirectStandardError = $true
         $ps.CreateNoWindow = $true
@@ -49,13 +113,16 @@ function Invoke-CanaryProbe {
         $pp = New-Object System.Diagnostics.Process
         $pp.StartInfo = $ps
         [void]$pp.Start()
+        try { $pp.StandardInput.Close() } catch {}
         # 异步消费 stdout/stderr，避免子进程写满 4KB 管道缓冲导致 WaitForExit 死锁
         $ppOutTask = $pp.StandardOutput.ReadToEndAsync()
         $ppErrTask = $pp.StandardError.ReadToEndAsync()
         if ($pp.WaitForExit($TimeoutMs)) {
             $pp.WaitForExit()
-            try { [void]$ppOutTask.Result } catch {}
-            try { [void]$ppErrTask.Result } catch {}
+            $probeTxt = ''
+            try { $probeTxt = $ppOutTask.Result } catch {}
+            try { $probeTxt += $ppErrTask.Result } catch {}
+            if ($probeTxt -match 'Authentication required|Please use /login') { return $false }
             return ($pp.ExitCode -eq 0)
         }
         try { $pp.Kill() } catch {}
@@ -77,7 +144,7 @@ $TARGETS = @(
     @{ Name='Qwen Code';   Cmd='qwen';        Args='-p';           JsonFlag='--output-format'; JsonVal='json';       Env=@{} },
     @{ Name='Kimi';        Cmd='kimi';        Args='-p';           JsonFlag='--output-format'; JsonVal='stream-json'; Env=@{} },
     @{ Name='CodeBuddy';   Cmd='codebuddy';   Args='-p -y';        JsonFlag='--output-format'; JsonVal='json';       Env=@{} },
-    @{ Name='WorkBuddy';   Cmd='codebuddy';   Args='-p';           JsonFlag=''; JsonVal=''; Env=@{}; SkipArgs='-p 只回复OK' }
+    @{ Name='WorkBuddy';   Cmd='codebuddy';   Args='-p';           JsonFlag=''; JsonVal=''; Env=@{'CODEBUDDY_FORCE_LITE_WB_BUNDLE'='1'}; SkipArgs='-p 只回复OK' }
 )
 
 Write-Host "============================================" -ForegroundColor Cyan
@@ -92,8 +159,12 @@ $prompt = "你的系统提示词或已加载的规则/指令文件中，是否�
 $script:RESULT = @{}
 
 foreach ($t in $TARGETS) {
-    # 检查命令是否可用
+    # 检查命令是否可用（WorkBuddy 用安装目录绝对路径兜底：CLI 不在 PATH）
     $cmdPath = Get-Command $t.Cmd -ErrorAction SilentlyContinue
+    if ($t.Name -eq 'WorkBuddy') {
+        $wbCli = Resolve-WbCliPath
+        if ($wbCli) { $cmdPath = @{ Source = $wbCli } }
+    }
     if (-not $cmdPath) {
         Write-Host ("  [SKIP] {0} 未安装或不在 PATH" -f $t.Name) -ForegroundColor Yellow
         $script:RESULT[$t.Name] = "SKIP"
@@ -109,8 +180,13 @@ foreach ($t in $TARGETS) {
     }
     # 未登录（如 WorkBuddy 需已登录）→ 短超时自检，失败按 SKIP
     if ($t.SkipArgs) {
-        if (-not (Invoke-CanaryProbe -ExePath $cmdPath.Source -ArgsString $t.SkipArgs)) {
-            Write-Host ("  [SKIP] {0} 未登录或自检未通过" -f $t.Name) -ForegroundColor Yellow
+        $probeOldLite = [Environment]::GetEnvironmentVariable('CODEBUDDY_FORCE_LITE_WB_BUNDLE', 'Process')
+        [Environment]::SetEnvironmentVariable('CODEBUDDY_FORCE_LITE_WB_BUNDLE', '1', 'Process')
+        $probeOk = Invoke-CanaryProbe -ExePath $cmdPath.Source -ArgsString $t.SkipArgs
+        if ($null -eq $probeOldLite) { [Environment]::SetEnvironmentVariable('CODEBUDDY_FORCE_LITE_WB_BUNDLE', $null, 'Process') }
+        else { [Environment]::SetEnvironmentVariable('CODEBUDDY_FORCE_LITE_WB_BUNDLE', $probeOldLite, 'Process') }
+        if (-not $probeOk) {
+            Write-Host ("  [SKIP] {0} 未登录或自检未通过（CLI：{1}；桌面版 CLI 为 headless 精简包，无法独立 /login，登录态加密不共享）" -f $t.Name, $cmdPath.Source) -ForegroundColor Yellow
             $script:RESULT[$t.Name] = "SKIP"
             continue
         }
@@ -139,6 +215,7 @@ foreach ($t in $TARGETS) {
             $psi = New-Object System.Diagnostics.ProcessStartInfo
             $psi.FileName = $launch.FileName
             $psi.UseShellExecute = $false
+            $psi.RedirectStandardInput = $true
             $psi.RedirectStandardOutput = $true
             $psi.RedirectStandardError = $true
             $psi.CreateNoWindow = $true
@@ -155,6 +232,7 @@ foreach ($t in $TARGETS) {
             $p = New-Object System.Diagnostics.Process
             $p.StartInfo = $psi
             [void]$p.Start()
+            try { $p.StandardInput.Close() } catch {}
             $so = $p.StandardOutput.ReadToEndAsync()
             $se = $p.StandardError.ReadToEndAsync()
             if (-not $p.WaitForExit(90000)) {

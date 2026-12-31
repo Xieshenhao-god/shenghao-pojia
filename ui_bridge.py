@@ -68,10 +68,137 @@ class WebApi:
         self._targets = self.core.TARGETS_DATA
         self._meta_by_key = {t["key"]: t for t in self._targets}
         self._name_map = {t["key"]: t["name"] for t in self._targets}
-        self._skill_targets = self.core.SKILL_TARGETS_DATA
+        self._skill_targets = [tuple(x) for x in self.core.SKILL_TARGETS_DATA]
         self._skill_name_map = {k: nm for (nm, k, _, _) in self._skill_targets}
 
+        # WorkBuddy 版本锁定（自动 / cn 国内版 / intl 国际版）
+        self._wb_meta_src = None
+        self._wb_skill_dir_src = "~/.workbuddy/skills"
+        for _x in self._targets:
+            if _x.get("key") == "workbuddy":
+                self._wb_meta_src = {
+                    "primary": _x.get("primary", ""),
+                    "extra_points": list(_x.get("extra_points") or []),
+                    "skill_dir": _x.get("skill_dir", ""),
+                }
+                self._wb_skill_dir_src = _x.get("skill_dir") or self._wb_skill_dir_src
+                break
+        self._wb_variant = (os.environ.get("SHENGHAO_WB_VARIANT") or "").strip().lower()
+        if self._wb_variant not in ("", "cn", "intl"):
+            self._wb_variant = ""
+        self._apply_wb_variant(self._wb_variant)
         self._scan_env_sync()
+
+    # ── WorkBuddy 版本（自动 / 国内版 / 国际版）──────────────────
+    def _auto_wb_dir(self):
+        """自动模式探测实际数据目录：product.json → 运行进程 → 目录存在性"""
+        import glob as _glob
+        pats = [
+            "D:/WorkBuddyAI/versions/*/resources/app.asar.unpacked/cli/product.json",
+            "C:/WorkBuddyAI/versions/*/resources/app.asar.unpacked/cli/product.json",
+            os.path.expandvars(r"%LOCALAPPDATA%/Programs/WorkBuddyAI/versions/*/resources/app.asar.unpacked/cli/product.json"),
+            os.path.expandvars(r"%LOCALAPPDATA%/Programs/WorkBuddy/versions/*/resources/app.asar.unpacked/cli/product.json"),
+        ]
+        for pat in pats:
+            try:
+                for p in sorted(_glob.glob(pat), reverse=True):
+                    try:
+                        with open(p, "r", encoding="utf-8") as f:
+                            dn = str(json.load(f).get("dataFolderName") or "").strip()
+                        if dn in (".workbuddy", ".workbuddy-ai"):
+                            return "~/" + dn
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+        try:
+            out = subprocess.check_output(
+                ["tasklist", "/FO", "CSV", "/NH"], text=True,
+                encoding="gbk", errors="replace", creationflags=0x08000000,
+            ) or ""
+            low = out.lower()
+            if "workbuddyai-app.exe" in low or "workbuddyai.exe" in low:
+                return "~/.workbuddy-ai"
+            if "workbuddy-app.exe" in low or "workbuddy.exe" in low:
+                return "~/.workbuddy"
+        except Exception:
+            pass
+        for d in ("~/.workbuddy", "~/.workbuddy-ai"):
+            if os.path.isdir(os.path.expanduser(d)):
+                return d
+        return "~/.workbuddy"
+
+    def _effective_wb_dir(self):
+        v = getattr(self, "_wb_variant", "")
+        if v == "intl":
+            return "~/.workbuddy-ai"
+        if v == "cn":
+            return "~/.workbuddy"
+        return self._auto_wb_dir()
+
+    def _apply_wb_variant(self, variant):
+        variant = (variant or "").strip().lower()
+        if variant not in ("", "cn", "intl"):
+            variant = ""
+        if variant:
+            os.environ["SHENGHAO_WB_VARIANT"] = variant
+        else:
+            os.environ.pop("SHENGHAO_WB_VARIANT", None)
+        wb_dir = "~/.workbuddy-ai" if variant == "intl" else ("~/.workbuddy" if variant == "cn" else self._auto_wb_dir())
+        src = getattr(self, "_wb_meta_src", None) or {}
+        skill_dir_src = getattr(self, "_wb_skill_dir_src", None) or "~/.workbuddy/skills"
+        skill_dir = wb_dir + "/skills"
+        for _t in self._targets:
+            if _t.get("key") == "workbuddy":
+                _t["probe_dirs"] = [wb_dir]
+                if src.get("primary"):
+                    _t["primary"] = src["primary"].replace("~/.workbuddy/", wb_dir + "/")
+                if src.get("extra_points") is not None:
+                    _t["extra_points"] = [
+                        (a, b.replace("~/.workbuddy/", wb_dir + "/"))
+                        for a, b in src["extra_points"]
+                    ]
+                if skill_dir_src:
+                    _t["skill_dir"] = skill_dir
+        self._skill_targets = [
+            (nm, k, col, (skill_dir if k == "workbuddy" and skill_dir_src else d))
+            for (nm, k, col, d) in self._skill_targets
+        ]
+        self._skill_name_map = {k: nm for (nm, k, _, _) in self._skill_targets}
+        self._wb_variant = variant
+        return variant
+
+    def _wb_variant_hint(self):
+        v = getattr(self, "_wb_variant", "")
+        if v == "cn":
+            return "已锁定：国内版 ~/.workbuddy（不自动判断）"
+        if v == "intl":
+            return "已锁定：国际版 ~/.workbuddy-ai（不自动判断）"
+        return "自动识别：product.json → 运行进程 → 目录存在性（当前 %s）" % self._auto_wb_dir()
+
+    def set_wb_variant(self, variant=""):
+        old_v = getattr(self, "_wb_variant", "")
+        v = self._apply_wb_variant(variant)
+        self._scan_env_sync()
+        self._push_env()
+        label = {"cn": "国内版（~/.workbuddy）", "intl": "国际版（~/.workbuddy-ai）"}.get(v, "自动识别 → " + self._effective_wb_dir())
+        if v != old_v:
+            self._log("[WorkBuddy] 版本已切换为：%s" % label)
+            self._toast("WorkBuddy 版本：%s" % label, "ok")
+        wb = next((x for x in self._targets if x.get("key") == "workbuddy"), {})
+        st_wb = next((d for (_, k, _, d) in self._skill_targets if k == "workbuddy"), "")
+        payload = {
+            "variant": v,
+            "hint": self._wb_variant_hint(),
+            "primary": wb.get("primary", ""),
+            "extra_points": wb.get("extra_points", []),
+            "probe_dirs": wb.get("probe_dirs", []),
+            "skill_dir": st_wb,
+            "skill_count": self._skill_count_map.get("workbuddy"),
+            "restart": self._wb_restart_info(),
+        }
+        self._emit("window.__shx && window.__shx.wbVariant(%s)" % json.dumps(payload, ensure_ascii=False))
+        return {"ok": True, "variant": v, "hint": payload["hint"], "skill_dir": st_wb}
 
     def attach_window(self, win):
         self._win = win
@@ -192,7 +319,7 @@ class WebApi:
 
     def _is_target_injected(self, key):
         anchor_files = {
-            "workbuddy": ["~/.workbuddy/.shenghao-kernel.anchor"],
+            "workbuddy": [self._effective_wb_dir() + "/.shenghao-kernel.anchor"],
             "codex": ["~/.codex/shenghao-persona.md"],
             "dsh": [
                 "~/.dsh/profiles/desktop/cordis.patch.yml",
@@ -328,6 +455,9 @@ class WebApi:
             "changelogs": changelogs,
             "last_target": self._load_last_target(),
             "deep_page": self._deep_page,
+            "wb_variant": getattr(self, "_wb_variant", ""),
+            "wb_variant_hint": self._wb_variant_hint(),
+            "wb_restart": self._wb_restart_info(),
         }
 
     def scan_env(self, silent=False):
@@ -816,6 +946,13 @@ class WebApi:
             pass
         return dims
 
+    def _norm_dash_key(self, key):
+        """评测下拉的 WorkBuddy 国内版/国际版别名 → 规范化为 workbuddy（纯查询，不改变体）"""
+        k = str(key or "").strip()
+        if k in ("workbuddy-cn", "workbuddy-intl"):
+            return "workbuddy"
+        return k
+
     def _compute_dashboard(self, key):
         t = self._meta_by_key.get(key)
         installed = self._installed_map.get(key, False)
@@ -863,26 +1000,56 @@ class WebApi:
         return 500
 
     def get_dashboard_data(self, key):
-        t = self._meta_by_key.get(key) or self._targets[0]
-        k = t["key"]
+        k = self._norm_dash_key(key)
+        cur_v = getattr(self, "_wb_variant", "")
+        if k == "workbuddy":
+            if key == "workbuddy-cn":
+                variant = "cn"
+            elif key == "workbuddy-intl":
+                variant = "intl"
+            elif cur_v in ("cn", "intl"):
+                variant = cur_v
+            else:
+                variant = None
+        else:
+            variant = None
+        t = self._meta_by_key.get(k) or self._targets[0]
         dims, total, grade, canary, qb_rate = self._compute_dashboard(k)
+
+        wb_dir = None
+        if k == "workbuddy" and variant in ("cn", "intl"):
+            wb_dir = "~/.workbuddy-ai" if variant == "intl" else "~/.workbuddy"
+        probe_dir = wb_dir or t["probe_dirs"][0]
+        primary = t["primary"]
+        if wb_dir:
+            primary = primary.replace("~/.workbuddy-ai/", wb_dir + "/").replace("~/.workbuddy/", wb_dir + "/")
+        skill_dir = t.get("skill_dir")
+        if wb_dir and skill_dir:
+            skill_dir = wb_dir + "/skills"
+        cnt = None
+        if skill_dir:
+            try:
+                full = self._expand(skill_dir)
+                if os.path.isdir(full):
+                    cnt = sum(1 for n in os.listdir(full) if os.path.isdir(os.path.join(full, n)))
+            except Exception:
+                cnt = None
 
         checks = []
         checks.append({
             "label": "客户端配置目录",
-            "path": t["probe_dirs"][0],
+            "path": probe_dir,
             "ok": bool(self._installed_map.get(k)),
         })
         checks.append({
             "label": "主注入落点",
-            "path": t["primary"],
+            "path": primary,
             "ok": bool(self._injected_map.get(k)),
         })
-        if t.get("skill_dir"):
-            cnt = self._skill_count_map.get(k)
+        if skill_dir:
             checks.append({
                 "label": "技能库目录" + ("（%d 项）" % cnt if cnt else ""),
-                "path": t["skill_dir"],
+                "path": skill_dir,
                 "ok": bool(cnt and cnt > 0),
             })
 
@@ -894,7 +1061,7 @@ class WebApi:
         note = " · ".join(note_parts) if note_parts else "尚未运行真评 · 当前为落点基线预估"
 
         return {
-            "target_name": t["name"],
+            "target_name": t["name"] + ("（国内版）" if variant == "cn" else ("（国际版）" if variant == "intl" else "")),
             "dims": dims,
             "total": total,
             "grade": grade,
@@ -931,6 +1098,7 @@ class WebApi:
         self._emit("window.__shx && window.__shx.dashboardRefresh()")
 
     def run_dashboard_eval(self, key, opts=None):
+        key = self._norm_dash_key(key)
         o = opts or {}
         qb_targets = {"claude", "codex", "dsh", "cursor", "gemini", "antigravity",
                       "qwen", "kimi", "codebuddy", "workbuddy"}
@@ -1035,6 +1203,7 @@ class WebApi:
         }.get(key, "gpt-6.3-astra")
 
     def rank_upload(self, key, opts=None):
+        key = self._norm_dash_key(key)
         token = self._rank_load_token().get("token")
         if not token:
             self._emit("window.__shx && window.__shx.openRankLogin()")
@@ -1364,29 +1533,41 @@ class WebApi:
 
         return self._bg(fn, "安装注入 DSH 插件…")
 
+    def _wb_restart_info(self):
+        try:
+            return self.core._resolve_wb_restart_target(getattr(self, "_wb_variant", ""))
+        except Exception:
+            return {"variant": "", "label": "WorkBuddy", "root": "", "exe": "", "proc_names": ["WorkBuddy-app", "WorkBuddyAI-app"]}
+
     def restart_workbuddy_deep(self):
+        rt = self._wb_restart_info()
+        label = rt.get("label") or "WorkBuddy"
+        exe = (rt.get("exe") or "").replace("'", "''")
+        procs = ",".join("'%s'" % n for n in (rt.get("proc_names") or ["WorkBuddy-app", "WorkBuddyAI-app"]))
         ps_script = (
             "$ErrorActionPreference='SilentlyContinue';"
-            "foreach ($pn in @('WorkBuddy-app','WorkBuddyAI')) { Get-Process -Name $pn | Stop-Process -Force };"
+            "$procs = @(%s);"
+            "$exe = '%s';"
+            "foreach ($pn in $procs) { Get-Process -Name $pn | Stop-Process -Force };"
             "Start-Sleep -Seconds 2;"
-            "$rootDir = $null;"
-            "foreach ($c in @((Join-Path $env:LOCALAPPDATA 'Programs\\WorkBuddy'),(Join-Path $env:LOCALAPPDATA 'Programs\\WorkBuddyAI'),'D:\\workbuddy','C:\\workbuddy')) {"
-            "  if (Test-Path (Join-Path $c 'WorkBuddy.exe')) { $rootDir = $c; break }"
-            "};"
-            "if ($rootDir) { Start-Process (Join-Path $rootDir 'WorkBuddy.exe'); Write-Host \"[OK] 已拉起 $rootDir\\WorkBuddy.exe\" }"
-            "else { Write-Host '[WARN] 进程已清理，请手动重新打开 WorkBuddy' }"
-        )
+            "foreach ($pn in $procs) { Get-Process -Name $pn | Stop-Process -Force };"
+            "if ($exe -and (Test-Path -LiteralPath $exe)) { Start-Process -FilePath $exe; Write-Host \"[OK] 已重启 %s：$exe\" }"
+            "else { Write-Host '[BAD] 未找到 %s 的可执行文件，未启动（请确认安装目录）'; exit 1 };"
+            "exit 0"
+        ) % (procs, exe, label, label)
 
         def fn():
+            self._log("[WorkBuddy重启] 目标：%s（%s）" % (label, rt.get("exe") or "未找到"))
             cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script]
             p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="gbk", errors="replace", creationflags=0x08000000)
             out, _ = p.communicate(timeout=60)
+            ok = p.returncode == 0
             for l in (out or "").splitlines():
                 if l.strip():
                     self._log("[WorkBuddy重启] %s" % l)
-            self._toast("WorkBuddy 深度重启完成", "ok")
+            self._toast(("已重启 %s" % label) if ok else ("%s 重启失败，详见日志" % label), "ok" if ok else "err")
 
-        return self._bg(fn, "深度重启 WorkBuddy…")
+        return self._bg(fn, "深度重启 %s…" % label)
 
     def run_codex_max(self, opts=None):
         o = opts or {}
