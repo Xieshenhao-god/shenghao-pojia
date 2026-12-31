@@ -556,7 +556,18 @@ def main():
             run_step([sys.executable, os.path.join(HERE, "macos", "extract_content.py")])
             run_step([sys.executable, os.path.join(HERE, "macos", "build_mac.py")])
         mac_zip = os.path.join(HERE, "dist", "ShengHaoPojia-v%s-mac.zip" % ver)
-        if not os.path.isfile(mac_zip):
+        _need_mac_build = not os.path.isfile(mac_zip)
+        if not _need_mac_build and args.skip_build:
+            # --skip-build 也校验 mac 产物新鲜度：依赖文件更新过则重新构建，避免旧包配新清单
+            _deps = [os.path.join(HERE, "updater.py"), os.path.join(HERE, "ui_app.html"),
+                     os.path.join(HERE, "macos", "build_mac.py"), os.path.join(HERE, "macos", "mac_engine.py"),
+                     os.path.join(HERE, "macos", "mac_webapi.py"), os.path.join(HERE, "macos", "mac_webui.py"),
+                     os.path.join(HERE, "macos", "assets", "personas.json"), os.path.join(HERE, "macos", "assets", "targets.json")]
+            _zip_m = os.path.getmtime(mac_zip)
+            if any(os.path.isfile(d) and os.path.getmtime(d) > _zip_m for d in _deps):
+                print("[macOS] 检测到依赖更新，重新构建 macOS 包…")
+                _need_mac_build = True
+        if _need_mac_build:
             run_step([sys.executable, os.path.join(HERE, "macos", "extract_content.py")])
             run_step([sys.executable, os.path.join(HERE, "macos", "build_mac.py")])
         mac_json, mac_manifest = generate_update_mac_json_via_mac(ver, mac_zip)

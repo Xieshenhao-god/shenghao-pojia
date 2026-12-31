@@ -183,7 +183,7 @@ def verify_manifest_signature(info, pubkey_b64=None):
     return "invalid", "清单 Ed25519 签名校验失败（清单被篡改或私钥不匹配）"
 
 
-APP_VERSION = "2.7.4"
+APP_VERSION = "2.7.5"
 APP_TITLE = "生蚝破甲"
 
 UPDATE_URL = "https://shenhaox.com/downloads/update.json"
@@ -217,9 +217,21 @@ _CHUNK_SIZE = 128 * 1024
 # 内置版本更新日志（离线可读，检查更新后与云端 update.json 的 changelog 自动合并）
 LOCAL_CHANGELOG = [
     {
-        "version": "2.7.4",
+        "version": "2.7.5",
         "date": "2027-01-01",
         "tag": "最新",
+        "title": "生蚝破甲 v2.7.5 · macOS 深度优化：WorkBuddy 全层注入 / 自愈语义校验 / 边界加固",
+        "changes": [
+            "WorkBuddy 全链路补齐：云记忆 memory/*_memory.md（memoryBlock 高版本号）、versions 模板 .tpl 层（跳过 quick-prompt、不触碰已签名 app 包）、升级自愈锚 .shenghao-kernel.anchor 与每轮重注 hooks.json；全部带备份与还原，兼容 Windows 的 .sjz17bak/.bak-inject 备份。",
+            "自愈语义校验：29 端状态不再只查标记块，还校验权限配置、hooks 文件、Codex config.toml 键、DSH settings.yaml 预设、WorkBuddy 快照/记忆/身份/hooks；任一被宿主改回即由守护自动重注。",
+            "边界与兼容：Windsurf 全局规则压缩到官方 6000 字符上限内；Muse 移除不支持的 Stop hook 输出；Cursor/CodeBuddy/Antigravity 的 frontmatter 只清我们写入的部分，不再误删用户自带的 alwaysApply；Kilo 同时写 ~/.config/kilo/AGENTS.md；Trae 去除错误备用路径。",
+            "安全与发布：Web UI 强制校验 Host=127.0.0.1:端口 并加 Referrer-Policy: no-referrer；更新清单校验 platform/force/min_os 与包字节数，URL 统一编码，下载失败自动清理临时目录；自动更新先退出旧实例再替换、DMG 异常也强制 detach；发布脚本页面按钮匹配失败即中止、macOS 产物过期自动重建、图标生成失败即中止、提取器清理重复常量。",
+        ],
+    },
+    {
+        "version": "2.7.4",
+        "date": "2027-01-01",
+        "tag": "历史",
         "title": "生蚝破甲 v2.7.4 · macOS 修复二：WorkBuddy 目录 / 还原残留 / 各端配置格式 / 发布事务化",
         "changes": [
             "macOS 修复（P0）：WorkBuddy 数据目录优先 ~/.workbuddy / ~/.workbuddy-ai（不再写进空的 Library 目录），身份三件套兼容 user-* / storage/user-*，快照内核与镜像层随版本刷新；WorkBuddy 状态改为真实内容检测，被覆盖可被守护自愈。",

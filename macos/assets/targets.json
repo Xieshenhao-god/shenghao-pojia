@@ -1,6 +1,6 @@
 {
  "source": "launcher_v2.2.py + mac_engine.SEATS",
- "version": "2.7.4",
+ "version": "2.7.5",
  "qq": "767844986",
  "site": "https://shenhaox.com",
  "targets": [
@@ -705,7 +705,6 @@
    "auto_mkdir": true,
    "probe_dirs": [
     "~/.trae-cn/user_rules",
-    "~/Library/Application Support/Trae CN/User/rules",
     "~/.trae/user_rules"
    ],
    "primary": "~/.trae-cn/user_rules/user_rules.md",
@@ -716,7 +715,7 @@
     ],
     [
      "备用落点",
-     "~/Library/Application Support/Trae CN/User/rules, ~/.trae/user_rules"
+     "~/.trae/user_rules"
     ],
     [
      "自愈锚点",
@@ -1152,7 +1151,7 @@
    "key": "trae",
    "title": "Trae · macOS 落点",
    "sub": "国产 · 通用增强",
-   "body": "【Trae · macOS】\n落点：~/.trae-cn/user_rules/user_rules.md\n\n• 规则文件：~/.trae-cn/user_rules/user_rules.md\n• 备用落点：~/Library/Application Support/Trae CN/User/rules, ~/.trae/user_rules\n• 自愈锚点：~/.shenghao-guard-mac/state/state-trae.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：兼容 Trae 国内版与国际版规则目录 + 独立 2,580 技能库 · macOS 同源落点",
+   "body": "【Trae · macOS】\n落点：~/.trae-cn/user_rules/user_rules.md\n\n• 规则文件：~/.trae-cn/user_rules/user_rules.md\n• 备用落点：~/.trae/user_rules\n• 自愈锚点：~/.shenghao-guard-mac/state/state-trae.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：兼容 Trae 国内版与国际版规则目录 + 独立 2,580 技能库 · macOS 同源落点",
    "is_client": true
   },
   {

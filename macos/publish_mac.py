@@ -78,7 +78,9 @@ def sync_pojia_page_mac(ver, zip_size, zip_md5):
         r'<span>下载单文件免安装 exe</span>\s*<span class="pj-dl-sub">[^<]*</span>\s*</a>)(\s*</div>\s*</div>)'
     )
     html, n = bottom_pat.subn(lambda m: m.group(1) + "\n                " + _mac_btn("") + m.group(2), html, count=1)
-    print("[破甲页面] 底部下载区插入 macOS 按钮:", n == 1)
+    if n != 1:
+        raise RuntimeError("破甲页面底部下载区未匹配到 exe 按钮，无法插入 macOS 下载按钮（页面结构变化？）")
+    print("[破甲页面] 底部下载区插入 macOS 按钮: True")
 
     # 2) 首屏下载区：exe 按钮后紧跟 /rank/ 按钮
     hero_pat = re.compile(
@@ -86,7 +88,9 @@ def sync_pojia_page_mac(ver, zip_size, zip_md5):
         re.S,
     )
     html, n = hero_pat.subn(lambda m: m.group(1) + "\n              " + _mac_btn("") + m.group(2), html, count=1)
-    print("[破甲页面] 首屏下载区插入 macOS 按钮:", n == 1)
+    if n != 1:
+        raise RuntimeError("破甲页面首屏下载区未匹配到 exe 按钮，无法插入 macOS 下载按钮（页面结构变化？）")
+    print("[破甲页面] 首屏下载区插入 macOS 按钮: True")
 
     # 3) 平台说明与 MD5
     html = html.replace("支持 Windows 10 / 11（64 位）· 免费免登录", "支持 Windows 10 / 11（64 位）与 macOS 11+ · 免费免登录")

@@ -702,7 +702,8 @@ class MacApi:
             self._log("[更新] 开始下载 v%s …" % info.get("latest", ""))
             path, err = U.download_update_mac(url, expected_md5=info.get("md5", ""),
                                               expected_sha256=info.get("sha256", ""),
-                                              progress_cb=on_prog, cancel_event=self._update_cancel)
+                                              progress_cb=on_prog, cancel_event=self._update_cancel,
+                                              expected_size=info.get("size_bytes", 0))
             if err or not path:
                 self._toast("更新下载失败：%s" % (err or "已取消"), "err")
                 self._emit("window.__shx && window.__shx.updateProgress(0,0,'','HIDE')")

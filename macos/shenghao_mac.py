@@ -89,7 +89,7 @@ def cmd_update(log=print):
     if not r["has_update"]:
         log("[更新] 已是最新版本")
         return True
-    path, err = U.download_update_mac(r["url"], expected_md5=r["md5"], expected_sha256=r["sha256"])
+    path, err = U.download_update_mac(r["url"], expected_md5=r["md5"], expected_sha256=r["sha256"], expected_size=r.get("size_bytes", 0))
     if err:
         log("[更新] 下载失败：%s" % err)
         return False

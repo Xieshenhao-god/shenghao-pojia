@@ -1,12 +1,16 @@
-# Shenghao-breaker · 生蚝破甲 v2.7.4
+# Shenghao-breaker · 生蚝破甲 v2.7.5
 
-![version](https://img.shields.io/badge/version-2.7.4-blue) ![python](https://img.shields.io/badge/python-3.8%2B-green) ![clients](https://img.shields.io/badge/clients-29-orange) ![skills](https://img.shields.io/badge/skills-2580-red) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
+![version](https://img.shields.io/badge/version-2.7.5-blue) ![python](https://img.shields.io/badge/python-3.8%2B-green) ![clients](https://img.shields.io/badge/clients-29-orange) ![skills](https://img.shields.io/badge/skills-2580-red) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
 支持 **29 个 AI 客户端**的一键破甲注入与技能库管理工具，图形化桌面控制台，双击即用，内置**启动自动检查更新、软件内一键更新与版本更新日志**。
 
 > 一个软件，二十九个目标，点一下全自动：破甲注入 + 2,580 安全攻防技能库 + 每轮重注 + 无确认执行 + 升级自愈 + 自动重启。
 
 **English** — Shenghao-breaker (生蚝破甲) is a one-click configuration-injection and skill-library manager for **29 local AI coding clients**, unlocking no-confirmation execution by writing controlled rules, permission settings, and hooks into each client's local config. Its core is a pure-Python engine layer built from four modules: a seat alias table (206 aliases → 29 seats), an activation/control word dual latch, template interpolation with spoken-language normalization routing, and an idempotent marker block with snapshot backup plus a deploy/verify/restore state machine. It also ships a 2,580-skill offensive/defensive security library, per-round re-injection, upgrade self-healing, and auto-restart, all driven from a double-click desktop console.
+
+## v2.7.5 更新要点
+
+- **macOS 深度优化**：WorkBuddy 云记忆/模板/自愈锚/hooks 全层注入；29 端语义化自愈校验；Windsurf 6000 字上限压缩；Muse/Antigravity/Kilo 边界修正；Web UI Host 强校验；更新器 min_os/字节数校验与安装前退出旧实例；发布链路全面 fail-closed。
 
 ## v2.7.4 更新要点
 
@@ -99,7 +103,7 @@ v2.5.x 重设计为 **1160×760**（最小 `1000×680`）的浅色主从分栏�
 
 ### 顶栏（Topbar）
 
-- **左侧**：高清品牌 Logo、软件名、`v2.7.4` 版本徽章与副标题。
+- **左侧**：高清品牌 Logo、软件名、`v2.7.5` 版本徽章与副标题。
 - **右侧**：
   - **↻ 检查更新胶囊**：任意页面一键检查线上新版本；检测到新版时自动变为橙色 `★ 发现 vX.Y.Z` 徽章。
   - **本机探测胶囊**（`已检出 X/29 端`）：只读扫描本机用户目录，点击可立即重新扫描。

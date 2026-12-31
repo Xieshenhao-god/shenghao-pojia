@@ -85,14 +85,31 @@ def check_mac_update(current=None, url=MAC_MANIFEST_URL, timeout=15):
     except (TypeError, ValueError):
         res["size_bytes"] = 0
     res["notes"] = str(info.get("notes", "")).strip()
+    res["force"] = bool(info.get("force"))
+    res["min_os"] = str(info.get("min_os", "") or "").strip()
     if isinstance(info.get("changelog"), list):
         res["changelog"] = updater.merge_changelogs(info["changelog"], updater.LOCAL_CHANGELOG)
+    # macOS 版本门槛：清单声明 11.0+ 而本机更低时拒绝
+    if sys.platform == "darwin":
+        try:
+            import platform as _plat
+            rel = _plat.mac_ver()[0] or ""
+            major = int(rel.split(".")[0]) if rel else 0
+            if major and res["min_os"].startswith("11") and major < 11:
+                res["error"] = "当前系统 macOS %s 低于更新要求（macOS 11+）" % rel
+                return res
+        except Exception:
+            pass
     res["has_update"] = updater.version_gt(latest, current)
     return res
 
 
-def download_update_mac(url, dest_dir=None, expected_md5="", expected_sha256="", progress_cb=None, cancel_event=None, timeout=60):
-    """下载 macOS 更新包，强制 https 白名单 + 哈希校验。返回 (path, err)。"""
+def download_update_mac(url, dest_dir=None, expected_md5="", expected_sha256="", progress_cb=None, cancel_event=None, timeout=60, expected_size=0):
+    """下载 macOS 更新包，强制 https 白名单 + 哈希校验（可选字节数校验）。返回 (path, err)。"""
+    try:
+        url = updater.encode_url(url)
+    except Exception:
+        pass
     ok, err = updater.validate_download_url(url)
     if not ok:
         return None, "下载地址被拒绝：%s" % err
@@ -127,6 +144,15 @@ def download_update_mac(url, dest_dir=None, expected_md5="", expected_sha256="",
         if own_dir:
             shutil.rmtree(dest_dir, ignore_errors=True)
         return None, "下载失败：%s" % e
+    if expected_size and int(expected_size) > 0:
+        try:
+            if os.path.getsize(path) != int(expected_size):
+                _rm_quiet(path)
+                if own_dir:
+                    shutil.rmtree(dest_dir, ignore_errors=True)
+                return None, "更新包大小不符：期望 %d 字节，实际 %d 字节" % (int(expected_size), os.path.getsize(path))
+        except OSError:
+            pass
     hok, herr = updater._verify_file_hash(path, expected_md5, expected_sha256)
     if not hok:
         _rm_quiet(path)

@@ -259,8 +259,9 @@ def build_app_shell(ver):
     except OSError:
         pass
 
-    # 图标
-    make_icns(os.path.join(ROOT, "shenghao_logo.png"), os.path.join(res, "AppIcon.icns"))
+    # 图标（失败即中止，避免 Info.plist 指向不存在的 icns）
+    if not make_icns(os.path.join(ROOT, "shenghao_logo.png"), os.path.join(res, "AppIcon.icns")):
+        raise SystemExit("AppIcon.icns 生成失败（缺少 shenghao_logo.png 或 Pillow）")
 
     # Windows 版同源文件
     shutil.copy2(os.path.join(ROOT, "updater.py"), os.path.join(app_res, "updater.py"))

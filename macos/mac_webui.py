@@ -59,7 +59,7 @@ def _load_ui_html():
 
 def _inject_shim(html, token):
     head = "<head>"
-    inject = ('<head><script>window.__SHX_TOKEN__=%s;</script>'
+    inject = ('<head><meta name="referrer" content="no-referrer"><script>window.__SHX_TOKEN__=%s;</script>'
               '<script src="/__bridge.js?t=%s"></script>' % (json.dumps(token), urllib.parse.quote(token)))
     if head in html:
         return html.replace(head, inject, 1)
@@ -139,6 +139,7 @@ def run_web_ui(no_update_check=False, open_browser=True):
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
             self.end_headers()
             try:
                 self.wfile.write(data)
@@ -147,7 +148,7 @@ def run_web_ui(no_update_check=False, open_browser=True):
 
         def _token_ok(self, query_token=""):
             try:
-                host_ok = self.headers.get("Host") in (None, "127.0.0.1:%d" % self.server.server_address[1])
+                host_ok = self.headers.get("Host") == "127.0.0.1:%d" % self.server.server_address[1]
                 if not host_ok:
                     return False
                 t = self.headers.get("X-SHX-Token") or query_token or ""

@@ -30,11 +30,15 @@ LABEL = "com.shenghao.pojia.guard"
 def log(level, seat, detail):
     try:
         os.makedirs(GUARD_DIR, exist_ok=True)
-        # 日志轮转：>1MB 保留最近 500 行
+        # 日志轮转：>1MB 保留最近 500 行（临时文件 + os.replace 原子替换）
         try:
             if os.path.isfile(LOG_FILE) and os.path.getsize(LOG_FILE) > 1048576:
-                lines = open(LOG_FILE, "r", encoding="utf-8", errors="replace").read().splitlines()[-500:]
-                open(LOG_FILE, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+                with open(LOG_FILE, "r", encoding="utf-8", errors="replace") as rf:
+                    lines = rf.read().splitlines()[-500:]
+                tmp = LOG_FILE + ".tmp.%d" % os.getpid()
+                with open(tmp, "w", encoding="utf-8") as wf:
+                    wf.write("\n".join(lines) + "\n")
+                os.replace(tmp, LOG_FILE)
         except OSError:
             pass
         line = "%s | %-4s | %-10s | %s" % (time.strftime("%Y-%m-%d %H:%M:%S"), level, seat, detail)
@@ -195,6 +199,7 @@ def uninstall_launchd():
 def main():
     ap = argparse.ArgumentParser(description="生蚝破甲 macOS 守护")
     ap.add_argument("--once", action="store_true")
+    ap.add_argument("--guard", action="store_true", help="兼容入口：等同 --once")
     ap.add_argument("--install", action="store_true")
     ap.add_argument("--uninstall", action="store_true")
     args = ap.parse_args()

@@ -4,7 +4,7 @@
 ;       或由 publish_release.py 自动传入 /DMyAppVersion=x.y.z /DSrcDir=...
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.7.4"
+  #define MyAppVersion "2.7.5"
 #endif
 #define MyAppName "生蚝破甲"
 #define MyAppPublisher "生蚝网络"
