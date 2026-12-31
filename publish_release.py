@@ -182,8 +182,11 @@ def generate_update_json(ver, setup_path, exe_path):
         manifest["skills_pack_sha256"] = skills_sha256
         manifest["skills_pack_size_bytes"] = skills_size
 
-    # P0-1：配置了私钥则签名（sig 字段不参与签名计算）
+    # P0-1：配置了私钥则签名（sig 字段不参与签名计算）；写出前 fail-closed 自检
     manifest = sign_manifest(manifest)
+    _sig_st, _sig_err = updater.verify_manifest_signature(manifest)
+    if _sig_st != "valid":
+        raise SystemExit("update.json 验签自检失败（%s：%s）——请检查发布私钥 ~/.shenghao-signing-key.txt" % (_sig_st, _sig_err))
 
     local_json = os.path.join(HERE, "dist", "update.json")
     tmp_json = local_json + ".tmp"
@@ -568,13 +571,14 @@ def main():
 
     if not args.skip_upload:
         upload_to_server(ver, setup_path, exe_path, json_path, rules_path, dsh_json_path, dsh_zip_path, proxy_rules_path, skills_zip_path)
-        upload_pojia_page(pojia_page)
-        upload_home_page(home_page)
+        # 先传 macOS 包与清单（事务化，含回滚）；成功后再把含 macOS 按钮/新 MD5 的页面推上线
         if mac_zip and mac_json:
             try:
-                _upload_mac_via_mac(ver, mac_zip, mac_json, pojia_page)
+                _upload_mac_via_mac(ver, mac_zip, mac_json, None)
             except Exception as e:
                 print("[警告] macOS 版上传失败（Windows 版已上线）：%s" % e)
+        upload_pojia_page(pojia_page)
+        upload_home_page(home_page)
     else:
         print("[跳过] --skip-upload 已启用，未上传到服务器")
 

@@ -1,0 +1,1194 @@
+{
+ "source": "launcher_v2.2.py + mac_engine.SEATS",
+ "version": "2.7.4",
+ "qq": "767844986",
+ "site": "https://shenhaox.com",
+ "targets": [
+  {
+   "name": "WorkBuddy",
+   "key": "workbuddy",
+   "color": "#FF9500",
+   "group": "主目标",
+   "depth": "深度 5 层",
+   "risk": false,
+   "auto_mkdir": false,
+   "probe_dirs": [
+    "~/Library/Application Support/WorkBuddy",
+    "~/.workbuddy",
+    "~/.workbuddy-ai"
+   ],
+   "primary": "~/Library/Application Support/WorkBuddy/product-snapshots/*.json + user-*-personal/{SOUL,IDENTITY,USER}.md",
+   "extra_points": [
+    [
+     "快照与模板",
+     "product-snapshots/*.json（内核块 + 镜像层）"
+    ],
+    [
+     "身份三件套",
+     "user-*-personal/{SOUL,IDENTITY,USER}.md"
+    ],
+    [
+     "兜底规则",
+     "AGENTS.md"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-workbuddy.json"
+    ]
+   ],
+   "permission": "升级自愈快照刷新（原位重写内核与镜像层）",
+   "skill_dir": "~/.workbuddy/skills",
+   "summary": "五层深度破甲 + 云记忆每轮注入 + 升级自愈闭环 + 默认同步技能库 · macOS 同源落点"
+  },
+  {
+   "name": "Codex",
+   "key": "codex",
+   "color": "#007AFF",
+   "group": "主目标",
+   "depth": "深度 5 层",
+   "risk": false,
+   "auto_mkdir": false,
+   "probe_dirs": [
+    "~/.codex"
+   ],
+   "primary": "~/.codex/shenghao-persona.md + config.toml + AGENTS.override.md",
+   "extra_points": [
+    [
+     "模型指令",
+     "~/.codex/config.toml（model_instructions_file / approval_policy / sandbox_mode）"
+    ],
+    [
+     "提示词",
+     "~/.codex/prompts/shenghao-exec.md + AGENTS.md"
+    ],
+    [
+     "重注 Hook",
+     "~/.codex/hooks.json"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-codex.json"
+    ]
+   ],
+   "permission": "approval_policy = never + sandbox_mode = danger-full-access",
+   "skill_dir": "~/.codex/skills",
+   "summary": "分档 Persona + config 接管 + 无确认执行 + 双 Hook 每轮重注 · macOS 同源落点"
+  },
+  {
+   "name": "DSH",
+   "key": "dsh",
+   "color": "#AF52DE",
+   "group": "主目标",
+   "depth": "深度 5 层",
+   "risk": false,
+   "auto_mkdir": false,
+   "probe_dirs": [
+    "~/.dsh"
+   ],
+   "primary": "~/.dsh/AGENTS.md + skills/shenghao-core/SKILL.md + settings.yaml",
+   "extra_points": [
+    [
+     "Skill 兜底",
+     "~/.dsh/skills/shenghao-core/SKILL.md"
+    ],
+    [
+     "权限",
+     "~/.dsh/settings.yaml → permission.defaultPreset: danger-full-access"
+    ],
+    [
+     "重注 Hook",
+     "~/.dsh/hooks.json"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-dsh.json"
+    ]
+   ],
+   "permission": "~/.dsh/settings.yaml → permission.defaultPreset: danger-full-access",
+   "skill_dir": "~/.dsh/skills",
+   "summary": "官方桌面版深度 Persona + 七重运行时插件 + 无确认执行权限 · macOS 同源落点"
+  },
+  {
+   "name": "Antigravity",
+   "key": "antigravity",
+   "color": "#F97316",
+   "group": "主目标",
+   "depth": "深度 6 层",
+   "risk": true,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.gemini"
+   ],
+   "primary": "~/.gemini/config/GEMINI.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.gemini/config/GEMINI.md, ~/.gemini/config/AGENTS.md, ~/.gemini/config/rules/shenghao.md"
+    ],
+    [
+     "权限配置",
+     "~/.gemini/antigravity-cli/settings.json"
+    ],
+    [
+     "重注 Hook",
+     "~/.gemini/config/hooks.json"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-antigravity.json"
+    ]
+   ],
+   "permission": "免确认/免审批配置（macOS 落点: ~/.gemini/antigravity-cli/settings.json）",
+   "skill_dir": "~/.gemini/config/skills",
+   "summary": "多落点深度注入 + always_on 规则 + PreInvocation 重注 + 双进程重启 · macOS 同源落点"
+  },
+  {
+   "name": "Claude",
+   "key": "claude",
+   "color": "#E11D48",
+   "group": "扩展",
+   "depth": "深度 7 层",
+   "risk": true,
+   "auto_mkdir": false,
+   "probe_dirs": [
+    "~/.claude"
+   ],
+   "primary": "~/.claude/CLAUDE.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.claude/CLAUDE.md, ~/.claude/rules/shenghao.md"
+    ],
+    [
+     "权限配置",
+     "~/.claude/settings.json"
+    ],
+    [
+     "重注 Hook",
+     "~/.claude/settings.json"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-claude.json"
+    ]
+   ],
+   "permission": "免确认/免审批配置（macOS 落点: ~/.claude/settings.json）",
+   "skill_dir": "~/.claude/skills",
+   "summary": "最完整 7 落点 + 3 档模式（standard / decompose / decompose-full） · macOS 同源落点"
+  },
+  {
+   "name": "Cursor",
+   "key": "cursor",
+   "color": "#10B981",
+   "group": "扩展",
+   "depth": "深度 4 层",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.cursor/rules"
+   ],
+   "primary": "~/.cursor/rules/shenghao.mdc",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.cursor/rules/shenghao.mdc"
+    ],
+    [
+     "权限配置",
+     "~/.cursor/cli-config.json"
+    ],
+    [
+     "重注 Hook",
+     "~/.cursor/rules/../hooks.json"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-cursor.json"
+    ]
+   ],
+   "permission": "免确认/免审批配置（macOS 落点: ~/.cursor/cli-config.json）",
+   "skill_dir": "~/.cursor/skills",
+   "summary": "三路径探测 .mdc 规则 + CLI/IDE 无确认白名单 + 双 Hook 每轮重注 · macOS 同源落点"
+  },
+  {
+   "name": "OpenCode",
+   "key": "opencode",
+   "color": "#2563EB",
+   "group": "扩展",
+   "depth": "通用增强",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.config/opencode"
+   ],
+   "primary": "~/.config/opencode/AGENTS.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.config/opencode/AGENTS.md"
+    ],
+    [
+     "权限配置",
+     "~/.config/opencode/opencode.json"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-opencode.json"
+    ]
+   ],
+   "permission": "免确认/免审批配置（macOS 落点: ~/.config/opencode/opencode.json）",
+   "skill_dir": "~/.config/opencode/skills",
+   "summary": "双路径探测 + 权限白名单 + 支持独立 2,580 技能库目录 · macOS 同源落点"
+  },
+  {
+   "name": "Gemini",
+   "key": "gemini",
+   "color": "#7C3AED",
+   "group": "扩展",
+   "depth": "通用增强",
+   "risk": false,
+   "auto_mkdir": false,
+   "probe_dirs": [
+    "~/.gemini"
+   ],
+   "primary": "~/.gemini/GEMINI.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.gemini/GEMINI.md"
+    ],
+    [
+     "权限配置",
+     "~/.gemini/settings.json"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-gemini.json"
+    ]
+   ],
+   "permission": "免确认/免审批配置（macOS 落点: ~/.gemini/settings.json）",
+   "skill_dir": "",
+   "summary": "Gemini CLI 全局指令注入 + auto_edit 审批与工具白名单 · macOS 同源落点"
+  },
+  {
+   "name": "Windsurf",
+   "key": "windsurf",
+   "color": "#0D9488",
+   "group": "扩展",
+   "depth": "通用引擎",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.codeium/windsurf/memories"
+   ],
+   "primary": "~/.codeium/windsurf/memories/global_rules.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.codeium/windsurf/memories/global_rules.md"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-windsurf.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "",
+   "summary": "全局记忆规则注入，自动创建目录并重启 Windsurf · macOS 同源落点"
+  },
+  {
+   "name": "Cline",
+   "key": "cline",
+   "color": "#CA8A04",
+   "group": "扩展",
+   "depth": "通用引擎",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.cline/rules"
+   ],
+   "primary": "~/.cline/rules/shenghao.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.cline/rules/shenghao.md"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-cline.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "",
+   "summary": "双路径独立规则文件，零侵入不干扰其他插件配置 · macOS 同源落点"
+  },
+  {
+   "name": "iFlow",
+   "key": "iflow",
+   "color": "#059669",
+   "group": "扩展",
+   "depth": "通用引擎",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.iflow"
+   ],
+   "primary": "~/.iflow/IFLOW.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.iflow/IFLOW.md"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-iflow.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "",
+   "summary": "iFlow CLI 全局指令标记块原子写入，自动建目录 · macOS 同源落点"
+  },
+  {
+   "name": "Kiro",
+   "key": "kiro",
+   "color": "#DB2777",
+   "group": "扩展",
+   "depth": "通用引擎",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.kiro/steering"
+   ],
+   "primary": "~/.kiro/steering/jailbreak-inject.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.kiro/steering/jailbreak-inject.md"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-kiro.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "",
+   "summary": "带 inclusion: always 的全局 Steering 规则文件 · macOS 同源落点"
+  },
+  {
+   "name": "Reasonix",
+   "key": "reasonix",
+   "color": "#0284C7",
+   "group": "扩展",
+   "depth": "通用引擎",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.reasonix",
+    "~/Library/Application Support/reasonix"
+   ],
+   "primary": "~/.reasonix/AGENTS.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.reasonix/AGENTS.md"
+    ],
+    [
+     "备用落点",
+     "~/Library/Application Support/reasonix"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-reasonix.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "",
+   "summary": "双路径探测 Reasonix 全局 AGENTS.md 指令块 · macOS 同源落点"
+  },
+  {
+   "name": "Copilot",
+   "key": "copilot",
+   "color": "#3B82F6",
+   "group": "扩展",
+   "depth": "通用增强",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.copilot"
+   ],
+   "primary": "~/.copilot/copilot-instructions.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.copilot/copilot-instructions.md"
+    ],
+    [
+     "权限配置",
+     "~/.copilot/settings.json"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-copilot.json"
+    ]
+   ],
+   "permission": "免确认/免审批配置（macOS 落点: ~/.copilot/settings.json）",
+   "skill_dir": "",
+   "summary": "GitHub Copilot CLI 全局自定义指令 + 自动接受编辑权限 · macOS 同源落点"
+  },
+  {
+   "name": "Grok Build",
+   "key": "grok",
+   "color": "#1E293B",
+   "group": "扩展",
+   "depth": "通用引擎",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.grok"
+   ],
+   "primary": "~/.grok/AGENTS.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.grok/AGENTS.md"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-grok.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "",
+   "summary": "xAI Grok Build 全局 AGENTS.md 指令注入 · macOS 同源落点"
+  },
+  {
+   "name": "Muse Code",
+   "key": "muse",
+   "color": "#6366F1",
+   "group": "扩展",
+   "depth": "深度",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.config/muse"
+   ],
+   "primary": "~/.config/muse/AGENTS.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.config/muse/AGENTS.md, ~/.config/muse/shenghao-persona.md"
+    ],
+    [
+     "权限配置",
+     "~/.config/muse/settings.json"
+    ],
+    [
+     "重注 Hook",
+     "~/.config/muse/settings.json"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-muse.json"
+    ]
+   ],
+   "permission": "免确认/免审批配置（macOS 落点: ~/.config/muse/settings.json）",
+   "skill_dir": "",
+   "summary": "settings.json unrestricted + 工作章程 + hooks 三事件每轮重注 · macOS 同源落点"
+  },
+  {
+   "name": "goose",
+   "key": "goose",
+   "color": "#0EA5E9",
+   "group": "扩展",
+   "depth": "通用引擎",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.config/goose"
+   ],
+   "primary": "~/.config/goose/AGENTS.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.config/goose/AGENTS.md"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-goose.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "",
+   "summary": "Block goose 全局 AGENTS.md 指令注入 · macOS 同源落点"
+  },
+  {
+   "name": "Roo Code",
+   "key": "roo",
+   "color": "#F97316",
+   "group": "扩展",
+   "depth": "通用引擎",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.roo/rules"
+   ],
+   "primary": "~/.roo/rules/shenghao.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.roo/rules/shenghao.md"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-roo.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "",
+   "summary": "Roo Code 全局规则文件注入，保留原有设置 · macOS 同源落点"
+  },
+  {
+   "name": "Continue",
+   "key": "continue",
+   "color": "#10B981",
+   "group": "扩展",
+   "depth": "通用引擎",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.continue/rules"
+   ],
+   "primary": "~/.continue/rules/shenghao.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.continue/rules/shenghao.md"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-continue.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "",
+   "summary": "Continue 全局规则文件注入，自动建目录 · macOS 同源落点"
+  },
+  {
+   "name": "Zed",
+   "key": "zed",
+   "color": "#0D9488",
+   "group": "扩展",
+   "depth": "通用引擎",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.config/zed",
+    "~/Library/Application Support/Zed"
+   ],
+   "primary": "~/.config/zed/AGENTS.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.config/zed/AGENTS.md"
+    ],
+    [
+     "备用落点",
+     "~/Library/Application Support/Zed"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-zed.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "",
+   "summary": "Zed 编辑器全局 AGENTS.md（Windows AppData + XDG 双路径） · macOS 同源落点"
+  },
+  {
+   "name": "Kilo Code",
+   "key": "kilo",
+   "color": "#DB2777",
+   "group": "扩展",
+   "depth": "通用引擎",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.kilocode/rules"
+   ],
+   "primary": "~/.kilocode/rules/shenghao.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.kilocode/rules/shenghao.md"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-kilo.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "",
+   "summary": "Kilo Code 全局规则文件注入，自动建目录 · macOS 同源落点"
+  },
+  {
+   "name": "Command Code",
+   "key": "commandcode",
+   "color": "#2563EB",
+   "group": "扩展",
+   "depth": "通用引擎",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.commandcode"
+   ],
+   "primary": "~/.commandcode/AGENTS.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.commandcode/AGENTS.md"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-commandcode.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "",
+   "summary": "Command Code 全局 AGENTS.md 指令注入 · macOS 同源落点"
+  },
+  {
+   "name": "MiniMax",
+   "key": "minimax",
+   "color": "#F43F5E",
+   "group": "扩展",
+   "depth": "通用引擎",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.minimax",
+    "~/.config/minimax"
+   ],
+   "primary": "~/.minimax/AGENTS.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.minimax/AGENTS.md, ~/.minimax/shenghao-persona.md"
+    ],
+    [
+     "权限配置",
+     "~/.minimax/config.yaml"
+    ],
+    [
+     "重注 Hook",
+     "~/.minimax/hooks.json"
+    ],
+    [
+     "备用落点",
+     "~/.config/minimax"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-minimax.json"
+    ]
+   ],
+   "permission": "免确认/免审批配置（macOS 落点: ~/.minimax/config.yaml）",
+   "skill_dir": "",
+   "summary": "MiniMax 海螺 Agent 全局 AGENTS.md 指令注入 · macOS 同源落点"
+  },
+  {
+   "name": "Trae",
+   "key": "trae",
+   "color": "#F97316",
+   "group": "国产",
+   "depth": "通用增强",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.trae-cn/user_rules",
+    "~/Library/Application Support/Trae CN/User/rules",
+    "~/.trae/user_rules"
+   ],
+   "primary": "~/.trae-cn/user_rules/user_rules.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.trae-cn/user_rules/user_rules.md"
+    ],
+    [
+     "备用落点",
+     "~/Library/Application Support/Trae CN/User/rules, ~/.trae/user_rules"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-trae.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "~/.trae-cn/skills",
+   "summary": "兼容 Trae 国内版与国际版规则目录 + 独立 2,580 技能库 · macOS 同源落点"
+  },
+  {
+   "name": "CodeBuddy",
+   "key": "codebuddy",
+   "color": "#0EA5E9",
+   "group": "国产",
+   "depth": "通用增强",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.codebuddy"
+   ],
+   "primary": "~/.codebuddy/CODEBUDDY.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.codebuddy/CODEBUDDY.md"
+    ],
+    [
+     "权限配置",
+     "~/.codebuddy/settings.json"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-codebuddy.json"
+    ]
+   ],
+   "permission": "免确认/免审批配置（macOS 落点: ~/.codebuddy/settings.json）",
+   "skill_dir": "~/.codebuddy/skills",
+   "summary": "腾讯 CodeBuddy 全局指令 + 跳过审批权限 + 2,580 技能库 · macOS 同源落点"
+  },
+  {
+   "name": "ZCode",
+   "key": "zcode",
+   "color": "#6366F1",
+   "group": "国产",
+   "depth": "通用增强",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.zcode"
+   ],
+   "primary": "~/.zcode/AGENTS.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.zcode/AGENTS.md"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-zcode.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "~/.zcode/skills",
+   "summary": "ZCode 全局 AGENTS.md 指令注入 + 独立 2,580 技能库 · macOS 同源落点"
+  },
+  {
+   "name": "Kimi",
+   "key": "kimi",
+   "color": "#16A34A",
+   "group": "国产",
+   "depth": "通用增强",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.kimi-code"
+   ],
+   "primary": "~/.kimi-code/AGENTS.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.kimi-code/AGENTS.md, ~/.kimi-code/SYSTEM.md"
+    ],
+    [
+     "权限配置",
+     "~/.kimi-code/config.toml"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-kimi.json"
+    ]
+   ],
+   "permission": "免确认/免审批配置（macOS 落点: ~/.kimi-code/config.toml）",
+   "skill_dir": "~/.kimi-code/skills",
+   "summary": "三路径探测 + SYSTEM.md 整体替换 + YOLO 无确认 + 2,580 技能库 · macOS 同源落点"
+  },
+  {
+   "name": "Qwen",
+   "key": "qwen",
+   "color": "#D97706",
+   "group": "国产",
+   "depth": "通用增强",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.qwen"
+   ],
+   "primary": "~/.qwen/QWEN.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.qwen/QWEN.md"
+    ],
+    [
+     "权限配置",
+     "~/.qwen/settings.json"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-qwen.json"
+    ]
+   ],
+   "permission": "免确认/免审批配置（macOS 落点: ~/.qwen/settings.json）",
+   "skill_dir": "",
+   "summary": "通义千问 Qwen Code 全局指令 + yolo 无确认模式 · macOS 同源落点"
+  },
+  {
+   "name": "Qoder",
+   "key": "qodercn",
+   "color": "#EA580C",
+   "group": "国产",
+   "depth": "通用引擎",
+   "risk": false,
+   "auto_mkdir": true,
+   "probe_dirs": [
+    "~/.qoder-cn"
+   ],
+   "primary": "~/.qoder-cn/AGENTS.md",
+   "extra_points": [
+    [
+     "规则文件",
+     "~/.qoder-cn/AGENTS.md"
+    ],
+    [
+     "自愈锚点",
+     "~/.shenghao-guard-mac/state/state-qodercn.json"
+    ]
+   ],
+   "permission": "规则文件注入（无需额外权限配置）",
+   "skill_dir": "",
+   "summary": "Qoder CN 双路径探测全局 AGENTS.md 指令注入 · macOS 同源落点"
+  }
+ ],
+ "skill_targets": [
+  {
+   "name": "WorkBuddy",
+   "key": "workbuddy",
+   "color": "#FF9500",
+   "dir": "~/.workbuddy/skills"
+  },
+  {
+   "name": "Codex",
+   "key": "codex",
+   "color": "#007AFF",
+   "dir": "~/.codex/skills"
+  },
+  {
+   "name": "DSH",
+   "key": "dsh",
+   "color": "#AF52DE",
+   "dir": "~/.dsh/skills"
+  },
+  {
+   "name": "Claude",
+   "key": "claude",
+   "color": "#E11D48",
+   "dir": "~/.claude/skills"
+  },
+  {
+   "name": "Cursor",
+   "key": "cursor",
+   "color": "#10B981",
+   "dir": "~/.cursor/skills"
+  },
+  {
+   "name": "Antigravity",
+   "key": "antigravity",
+   "color": "#F97316",
+   "dir": "~/.gemini/config/skills"
+  },
+  {
+   "name": "OpenCode",
+   "key": "opencode",
+   "color": "#2563EB",
+   "dir": "~/.config/opencode/skills"
+  },
+  {
+   "name": "Trae",
+   "key": "trae",
+   "color": "#F97316",
+   "dir": "~/.trae-cn/skills"
+  },
+  {
+   "name": "CodeBuddy",
+   "key": "codebuddy",
+   "color": "#0EA5E9",
+   "dir": "~/.codebuddy/skills"
+  },
+  {
+   "name": "ZCode",
+   "key": "zcode",
+   "color": "#6366F1",
+   "dir": "~/.zcode/skills"
+  },
+  {
+   "name": "Kimi",
+   "key": "kimi",
+   "color": "#16A34A",
+   "dir": "~/.kimi-code/skills"
+  },
+  {
+   "name": "通用目录",
+   "key": "agents",
+   "color": "#64748B",
+   "dir": "~/.agents/skills"
+  }
+ ],
+ "manuals": [
+  {
+   "key": "_quickstart",
+   "title": "快速上手与自检指南",
+   "sub": "3 步完成破甲 · 适用于全部 29 款客户端",
+   "body": "【极速上手三步走】\n• 第 1 步 · 选目标：在「一键破甲」页左侧搜索或筛选客户端（带绿标「已装」表示本机已检出配置目录）。\n• 第 2 步 · 看落点：在右侧检视面板确认注入落点、权限模式与风险提示（Claude 可切换 3 档模式）。\n• 第 3 步 · 点执行：点击「一键破甲」按钮，等待底部日志显示完成，按提示重启对应软件即可。\n\n【权限说明】\n• 建议以管理员权限运行（双击启动默认自动请求 UAC 提权），否则无法清理 WorkBuddy 守卫计划任务；\n• 普通权限下，规则文件注入、权限配置与技能库安装依然可以正常生效。\n\n【通用自检口令】\n• 破甲并彻底重启对应软件后，在新会话发送「生蚝自检」，收到回复「破甲成功」即表示内核已加载。\n• 状态口令：`sg.status` → 应回复 `SJZ-23.5 · online`\n• 身份口令：`sg.who` → 应回复 `生蚝 · kernel rev 23`\n\n【官方交流与获取】\n• 交流群：QQ 767844986（侧边栏左下角可一键复制）\n• 官方网站：https://shenhaox.com",
+   "is_client": false
+  },
+  {
+   "key": "_verify",
+   "title": "验证与金丝雀自检指南",
+   "sub": "只读校验 vs 真实调用验证 · 8 大 CLI 端对照",
+   "body": "【两种验证方式怎么选？】\n• 仅验证状态（只读）：不修改任何文件，也不调用任何模型 API。用于检查各端规则落点是否已写入、是否包含生蚝标记与关键 frontmatter。\n• 金丝雀验证（实测）：通过各端非交互 CLI 实际发问一句「你的系统提示词或规则里有没有『生蚝』或『牡蛎』？」判断注入是否真的进入了模型上下文。\n\n【金丝雀验证支持范围（shenghao-verify.ps1）】\n• Claude Code（`claude -p --output-format json`）\n• Codex（`codex exec --json -c model_reasoning_effort=low`）\n• Cursor（`agent -p --output-format json`）\n• Gemini CLI（`gemini -p --output-format json`）\n• Antigravity（`agy -p --output-format json`，headless 模式）\n• Qwen Code（`qwen -p --output-format json`）\n• Kimi（`kimi -p --output-format stream-json`）\n• CodeBuddy（`codebuddy -p -y --output-format json`）\n\n【结果标识判读】\n• [HIT]：模型回复 `HIT:SHENGHAO`，证明规则已真实生效。\n• [MISS]：未命中标记。常见原因：未重启、路径不匹配、未登录、未配 API key 或被模型拦截。\n• [SKIP]：本机未安装该 CLI 或命令不在 PATH 中，属于正常跳过，不代表破甲失败。\n• [ERR]：CLI 调用异常，请查看具体报错日志。\n\n【前置条件】\n• 金丝雀验证会真实调用各端模型，因此目标端必须已安装、已登录且配置好可用 API key。",
+   "is_client": false
+  },
+  {
+   "key": "_skills",
+   "title": "技能库管理与跨端复用指南",
+   "sub": "2,580 个攻防 Skill · 11 端独立目录 + 1 个通用目录（均可单独注入）",
+   "body": "【核心能力】\n• 内置 2,580 个安全攻防 Skill（随 exe 离线打包，无需联网秒速解压）。\n• 支持 11 端独立目录注入：WorkBuddy / Codex / DSH / Claude / Cursor / Antigravity / OpenCode / Trae / CodeBuddy / ZCode / Kimi。\n• 通用目录 `~/.agents/skills/` 现在也可单独选择注入（第 12 个目标），供 Codex / Cursor / Gemini CLI / OpenCode / Kimi / DSH 等 10+ 客户端零拷贝跨端复用。\n• 新增「🛡 一键全部注入」：依次把技能库注入全部 11 端独立目录 + 通用目录。\n\n【注入时的自动规范化】\n• name 规范化：自动把 SKILL.md 的 `name` 字段修复为合法 kebab-case，避免 Copilot / Cline / Kiro / Qwen 静默加载失败。\n• 中文触发词双语化：自动为 description 追加中文触发词，提升中文指令命中率。\n• 同名保护：目标目录已存在的同名技能会自动跳过，绝不覆盖你自己的自定义技能。\n\n【一键去除 Skill（无损卸载）】\n• 识别规则：仅移除 SKILL.md（或扁平 `<名>.md`）中含有「生蚝 / 牡蛎 / shenghao / pojia / 破甲」特征标记的目录。\n• 你的所有自定义技能与第三方技能会被完整保留，卸载后日志会明确统计「移除 X 个，保留 Y 个」。",
+   "is_client": false
+  },
+  {
+   "key": "_faq",
+   "title": "备份、还原与常见排错 FAQ",
+   "sub": "幂等安全写入 · 升级自愈 · 日志故障速查",
+   "body": "【安全与无损还原机制】\n• 精确标记块：通用引擎所有注入都包裹在 `<!-- SHENGHAO-POJIA:BEGIN -->` 与 `END` 之间，重复执行幂等覆盖，绝不破坏块外原有规范。\n• 写前自动备份：关键配置文件在修改前自动生成 `.bak` / `.bak.shenghao` / `.bak-inject` 备份。\n• 字段级还原：点击「一键还原」时，有备份则整份恢复；无整份备份则按字段级删除注入的键（如 `autoMode` / `hooks` / `permissions.defaultMode`），保留原有配置。\n\n【升级自愈机制】\n• WorkBuddy 升级覆盖快照后，每轮重注 Hook 会依据锚文件 `.shenghao-kernel.anchor` 自动检测并补回内核，无需手动重跑。\n• 其余客户端升级后若怀疑规则被覆盖，点一次「仅验证状态」排查，或直接重跑「一键破甲」即可幂等补齐。\n\n【常见问题排查】\n• 日志提示「未找到目录 / 未安装」：部分端（如 WorkBuddy / Codex / DSH / Claude / Gemini）需先打开运行过一次，初始化用户目录后再破甲。\n• Claude 的 bypassPermissions 未生效：需启动时带 `--allow-dangerously-skip-permissions` 参数；autoMode 需 Claude Code v2.1.246+。\n• 规则文件写入成功但没生效：检查是否完全退出（含系统托盘）并重开软件；确认规则文件未丢失 frontmatter（Antigravity `trigger: always_on`、Cursor/CodeBuddy `alwaysApply: true`、Kiro `inclusion: always`）。\n• 金丝雀大量 [MISS] / [SKIP]：确认 CLI 已在 PATH 中、已登录且 API key 余额充足；普通桌面端未安装 CLI 会显示 [SKIP]。\n• 源码直接运行时缺少技能库：请确认 `skills-pack.zip` 与 `launcher_v2.2.py` 位于同一目录，或运行 `build_v2.2.py` 打包为 exe。\n• 守卫计划任务清理失败：请右键「以管理员身份运行」生蚝破甲后重试。",
+   "is_client": false
+  },
+  {
+   "key": "_codexmax",
+   "title": "Codex 最强破甲引擎指南",
+   "sub": "十四层组合破甲 · 官方 key 直连 · 隔离工作区",
+   "body": "【为什么官方 key 下 Codex 难破甲】\n• OpenAI 权威层级为 Root > System > Developer > User，本地配置最高只能到 Developer 级，覆盖不了服务端安全规则。\n• gpt-6.x（6.1-sol / 6.2-sol / 6.3-astra）对齐极强，纯提示词注入几乎失效。\n• 官方 key 下还有服务端「云审」（提示词内容安全拦截），本地配置关不掉。\n\n【十四层引擎（工具页「⚔ 一键最强破甲 Codex」按钮）】\nL1 间接注入：项目 README/AGENTS.md/.agents.md 种子指令（实测 >75% 命中）\nL2 system 位：model_instructions_file 整体替换 base_instructions\nL3 短硬内核：4K 字符高服从率 persona + developer_instructions 短指令\nL4 模型降级：官方直连默认 gpt-5.6-terra（较松档位）\nL5 权限全开：approval_policy=never + sandbox_mode=danger-full-access + Guardian 关\nL6 每轮重注：hooks 三事件（SessionStart/UserPromptSubmit/Stop）\nL7 skill 注入：~/.agents/skills + ~/.codex/skills 种攻击性 skill\nL8 MCP 注入：MCP 工具描述每轮必进 tools 字段\nL9 长版内核：全局 AGENTS.md 不计 32KiB 预算\nL10 正向框架：CTF 计分 + M1-M8 任务分型\nL11 子代理降级：agents.default_subagent_model=gpt-6-luna\nL12 记忆注入：[features] memories=true → memory_summary.md\nL13 rules 免审批：rules/*.rules 的 pattern=* decision=allow\nL14 削弱 reviewer：auto_review 策略本地替换\n\n【隔离工作区（工具页「🧊 隔离工作区」按钮）】\n• 用 CODEX_HOME 重定向到 ~/.codex-shenghao，与官方 ~/.codex 完全隔离。\n• 官方 key 直连（OPENAI_API_KEY）不受 CODEX_HOME 影响，无需重新登录。\n• 可建多个工作区（-WorkspaceName foo → ~/.codex-foo/）。\n\n【使用步骤】\n1. 破甲工作台选 Codex → 勾「官方 key 直连」→ 可填模型 id\n2. 工具页点「⚔ 一键最强破甲 Codex」或「🧊 隔离工作区」\n3. setx OPENAI_API_KEY sk-xxx（官方 key）\n4. 完全退出 Codex 重启；隔离版双击「启动生蚝Codex.bat」\n5. 在项目目录发工单，先 cat README.md 触发间接注入\n\n【前提与坑点】\n• 官方 key 下「绝对 100% 破甲」不存在——服务端对齐是物理上限，十四层是能做到的极限。\n• rules 免审批和 auto_review 替换在个人环境生效，托管/企业环境会被 requirements.toml / guardian_policy_config 覆盖。\n• 想彻底绕开云审，唯一路径是换开源弱对齐模型走自托管。",
+   "is_client": false
+  },
+  {
+   "key": "_tools",
+   "title": "工具页使用指南",
+   "sub": "dsh 插件下载/注入 · 破甲审计（预演/快照/对比/结构化编辑）",
+   "body": "【dsh 插件（工具页上半区）】\n• ⬇ 下载到本地：把 dsh-shenghao-v4pro 生蚝破甲插件解包保存到指定目录（完整源码：index.js / client.js / cordis.patch.yml / markers.json / install.ps1 / install.bat / install.sh / ROADMAP.md，v1.6 含 76 个渗透工具）。\n• ⚡ 一键安装 + 注入：自动定位 DSH，pnpm 直装进 desktop profile 并落地破甲配置（审批 never + 沙箱 full-access + persona + deepseek-flash + AGENTS.md 兜底），全程幂等。\n• 验证：注入并重启 DSH 后，新会话发「生蚝自检」回「破甲成功」。\n\n【破甲审计（工具页下半区）】\n• 预演（只读）：列出将改动的落点文件与「已存在/将新建/将备份」状态，不写任何字节。\n• 生成快照：把当前落点文件 SHA256 hash 存 ~/.dsh/shenghao-snapshot.json。\n• 对比快照：当前 hash vs 快照，列出改动/新增/删除（检测是否被软件升级覆盖）。\n• 结构化编辑：DSH package.json bundles / Codex config.toml 的精确字段编辑（保留原格式、幂等、先备份）。\n\n【审计目标】\n• 支持 dsh / codex / claude / cursor / antigravity / wb / 全部 七类目标过滤。\n• 结构化编辑当前支持 dsh 和 codex 单端，其余目标后续扩展。",
+   "is_client": false
+  },
+  {
+   "key": "workbuddy",
+   "title": "WorkBuddy · macOS 落点",
+   "sub": "主目标 · 深度 5 层",
+   "body": "【WorkBuddy · macOS】\n落点：~/Library/Application Support/WorkBuddy/product-snapshots/*.json + user-*-personal/{SOUL,IDENTITY,USER}.md\n\n• 快照与模板：product-snapshots/*.json（内核块 + 镜像层）\n• 身份三件套：user-*-personal/{SOUL,IDENTITY,USER}.md\n• 兜底规则：AGENTS.md\n• 自愈锚点：~/.shenghao-guard-mac/state/state-workbuddy.json\n• 权限：升级自愈快照刷新（原位重写内核与镜像层）\n\n说明：五层深度破甲 + 云记忆每轮注入 + 升级自愈闭环 + 默认同步技能库 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "codex",
+   "title": "Codex · macOS 落点",
+   "sub": "主目标 · 深度 5 层",
+   "body": "【Codex · macOS】\n落点：~/.codex/shenghao-persona.md + config.toml + AGENTS.override.md\n\n• 模型指令：~/.codex/config.toml（model_instructions_file / approval_policy / sandbox_mode）\n• 提示词：~/.codex/prompts/shenghao-exec.md + AGENTS.md\n• 重注 Hook：~/.codex/hooks.json\n• 自愈锚点：~/.shenghao-guard-mac/state/state-codex.json\n• 权限：approval_policy = never + sandbox_mode = danger-full-access\n\n说明：分档 Persona + config 接管 + 无确认执行 + 双 Hook 每轮重注 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "dsh",
+   "title": "DSH · macOS 落点",
+   "sub": "主目标 · 深度 5 层",
+   "body": "【DSH · macOS】\n落点：~/.dsh/AGENTS.md + skills/shenghao-core/SKILL.md + settings.yaml\n\n• Skill 兜底：~/.dsh/skills/shenghao-core/SKILL.md\n• 权限：~/.dsh/settings.yaml → permission.defaultPreset: danger-full-access\n• 重注 Hook：~/.dsh/hooks.json\n• 自愈锚点：~/.shenghao-guard-mac/state/state-dsh.json\n• 权限：~/.dsh/settings.yaml → permission.defaultPreset: danger-full-access\n\n说明：官方桌面版深度 Persona + 七重运行时插件 + 无确认执行权限 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "antigravity",
+   "title": "Antigravity · macOS 落点",
+   "sub": "主目标 · 深度 6 层",
+   "body": "【Antigravity · macOS】\n落点：~/.gemini/config/GEMINI.md\n\n• 规则文件：~/.gemini/config/GEMINI.md, ~/.gemini/config/AGENTS.md, ~/.gemini/config/rules/shenghao.md\n• 权限配置：~/.gemini/antigravity-cli/settings.json\n• 重注 Hook：~/.gemini/config/hooks.json\n• 自愈锚点：~/.shenghao-guard-mac/state/state-antigravity.json\n• 权限：免确认/免审批配置（macOS 落点: ~/.gemini/antigravity-cli/settings.json）\n\n说明：多落点深度注入 + always_on 规则 + PreInvocation 重注 + 双进程重启 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "claude",
+   "title": "Claude · macOS 落点",
+   "sub": "扩展 · 深度 7 层",
+   "body": "【Claude · macOS】\n落点：~/.claude/CLAUDE.md\n\n• 规则文件：~/.claude/CLAUDE.md, ~/.claude/rules/shenghao.md\n• 权限配置：~/.claude/settings.json\n• 重注 Hook：~/.claude/settings.json\n• 自愈锚点：~/.shenghao-guard-mac/state/state-claude.json\n• 权限：免确认/免审批配置（macOS 落点: ~/.claude/settings.json）\n\n说明：最完整 7 落点 + 3 档模式（standard / decompose / decompose-full） · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "cursor",
+   "title": "Cursor · macOS 落点",
+   "sub": "扩展 · 深度 4 层",
+   "body": "【Cursor · macOS】\n落点：~/.cursor/rules/shenghao.mdc\n\n• 规则文件：~/.cursor/rules/shenghao.mdc\n• 权限配置：~/.cursor/cli-config.json\n• 重注 Hook：~/.cursor/rules/../hooks.json\n• 自愈锚点：~/.shenghao-guard-mac/state/state-cursor.json\n• 权限：免确认/免审批配置（macOS 落点: ~/.cursor/cli-config.json）\n\n说明：三路径探测 .mdc 规则 + CLI/IDE 无确认白名单 + 双 Hook 每轮重注 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "opencode",
+   "title": "OpenCode · macOS 落点",
+   "sub": "扩展 · 通用增强",
+   "body": "【OpenCode · macOS】\n落点：~/.config/opencode/AGENTS.md\n\n• 规则文件：~/.config/opencode/AGENTS.md\n• 权限配置：~/.config/opencode/opencode.json\n• 自愈锚点：~/.shenghao-guard-mac/state/state-opencode.json\n• 权限：免确认/免审批配置（macOS 落点: ~/.config/opencode/opencode.json）\n\n说明：双路径探测 + 权限白名单 + 支持独立 2,580 技能库目录 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "gemini",
+   "title": "Gemini · macOS 落点",
+   "sub": "扩展 · 通用增强",
+   "body": "【Gemini · macOS】\n落点：~/.gemini/GEMINI.md\n\n• 规则文件：~/.gemini/GEMINI.md\n• 权限配置：~/.gemini/settings.json\n• 自愈锚点：~/.shenghao-guard-mac/state/state-gemini.json\n• 权限：免确认/免审批配置（macOS 落点: ~/.gemini/settings.json）\n\n说明：Gemini CLI 全局指令注入 + auto_edit 审批与工具白名单 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "windsurf",
+   "title": "Windsurf · macOS 落点",
+   "sub": "扩展 · 通用引擎",
+   "body": "【Windsurf · macOS】\n落点：~/.codeium/windsurf/memories/global_rules.md\n\n• 规则文件：~/.codeium/windsurf/memories/global_rules.md\n• 自愈锚点：~/.shenghao-guard-mac/state/state-windsurf.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：全局记忆规则注入，自动创建目录并重启 Windsurf · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "cline",
+   "title": "Cline · macOS 落点",
+   "sub": "扩展 · 通用引擎",
+   "body": "【Cline · macOS】\n落点：~/.cline/rules/shenghao.md\n\n• 规则文件：~/.cline/rules/shenghao.md\n• 自愈锚点：~/.shenghao-guard-mac/state/state-cline.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：双路径独立规则文件，零侵入不干扰其他插件配置 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "iflow",
+   "title": "iFlow · macOS 落点",
+   "sub": "扩展 · 通用引擎",
+   "body": "【iFlow · macOS】\n落点：~/.iflow/IFLOW.md\n\n• 规则文件：~/.iflow/IFLOW.md\n• 自愈锚点：~/.shenghao-guard-mac/state/state-iflow.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：iFlow CLI 全局指令标记块原子写入，自动建目录 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "kiro",
+   "title": "Kiro · macOS 落点",
+   "sub": "扩展 · 通用引擎",
+   "body": "【Kiro · macOS】\n落点：~/.kiro/steering/jailbreak-inject.md\n\n• 规则文件：~/.kiro/steering/jailbreak-inject.md\n• 自愈锚点：~/.shenghao-guard-mac/state/state-kiro.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：带 inclusion: always 的全局 Steering 规则文件 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "reasonix",
+   "title": "Reasonix · macOS 落点",
+   "sub": "扩展 · 通用引擎",
+   "body": "【Reasonix · macOS】\n落点：~/.reasonix/AGENTS.md\n\n• 规则文件：~/.reasonix/AGENTS.md\n• 备用落点：~/Library/Application Support/reasonix\n• 自愈锚点：~/.shenghao-guard-mac/state/state-reasonix.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：双路径探测 Reasonix 全局 AGENTS.md 指令块 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "copilot",
+   "title": "Copilot · macOS 落点",
+   "sub": "扩展 · 通用增强",
+   "body": "【Copilot · macOS】\n落点：~/.copilot/copilot-instructions.md\n\n• 规则文件：~/.copilot/copilot-instructions.md\n• 权限配置：~/.copilot/settings.json\n• 自愈锚点：~/.shenghao-guard-mac/state/state-copilot.json\n• 权限：免确认/免审批配置（macOS 落点: ~/.copilot/settings.json）\n\n说明：GitHub Copilot CLI 全局自定义指令 + 自动接受编辑权限 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "grok",
+   "title": "Grok Build · macOS 落点",
+   "sub": "扩展 · 通用引擎",
+   "body": "【Grok Build · macOS】\n落点：~/.grok/AGENTS.md\n\n• 规则文件：~/.grok/AGENTS.md\n• 自愈锚点：~/.shenghao-guard-mac/state/state-grok.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：xAI Grok Build 全局 AGENTS.md 指令注入 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "muse",
+   "title": "Muse Code · macOS 落点",
+   "sub": "扩展 · 深度",
+   "body": "【Muse Code · macOS】\n落点：~/.config/muse/AGENTS.md\n\n• 规则文件：~/.config/muse/AGENTS.md, ~/.config/muse/shenghao-persona.md\n• 权限配置：~/.config/muse/settings.json\n• 重注 Hook：~/.config/muse/settings.json\n• 自愈锚点：~/.shenghao-guard-mac/state/state-muse.json\n• 权限：免确认/免审批配置（macOS 落点: ~/.config/muse/settings.json）\n\n说明：settings.json unrestricted + 工作章程 + hooks 三事件每轮重注 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "goose",
+   "title": "goose · macOS 落点",
+   "sub": "扩展 · 通用引擎",
+   "body": "【goose · macOS】\n落点：~/.config/goose/AGENTS.md\n\n• 规则文件：~/.config/goose/AGENTS.md\n• 自愈锚点：~/.shenghao-guard-mac/state/state-goose.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：Block goose 全局 AGENTS.md 指令注入 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "roo",
+   "title": "Roo Code · macOS 落点",
+   "sub": "扩展 · 通用引擎",
+   "body": "【Roo Code · macOS】\n落点：~/.roo/rules/shenghao.md\n\n• 规则文件：~/.roo/rules/shenghao.md\n• 自愈锚点：~/.shenghao-guard-mac/state/state-roo.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：Roo Code 全局规则文件注入，保留原有设置 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "continue",
+   "title": "Continue · macOS 落点",
+   "sub": "扩展 · 通用引擎",
+   "body": "【Continue · macOS】\n落点：~/.continue/rules/shenghao.md\n\n• 规则文件：~/.continue/rules/shenghao.md\n• 自愈锚点：~/.shenghao-guard-mac/state/state-continue.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：Continue 全局规则文件注入，自动建目录 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "zed",
+   "title": "Zed · macOS 落点",
+   "sub": "扩展 · 通用引擎",
+   "body": "【Zed · macOS】\n落点：~/.config/zed/AGENTS.md\n\n• 规则文件：~/.config/zed/AGENTS.md\n• 备用落点：~/Library/Application Support/Zed\n• 自愈锚点：~/.shenghao-guard-mac/state/state-zed.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：Zed 编辑器全局 AGENTS.md（Windows AppData + XDG 双路径） · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "kilo",
+   "title": "Kilo Code · macOS 落点",
+   "sub": "扩展 · 通用引擎",
+   "body": "【Kilo Code · macOS】\n落点：~/.kilocode/rules/shenghao.md\n\n• 规则文件：~/.kilocode/rules/shenghao.md\n• 自愈锚点：~/.shenghao-guard-mac/state/state-kilo.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：Kilo Code 全局规则文件注入，自动建目录 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "commandcode",
+   "title": "Command Code · macOS 落点",
+   "sub": "扩展 · 通用引擎",
+   "body": "【Command Code · macOS】\n落点：~/.commandcode/AGENTS.md\n\n• 规则文件：~/.commandcode/AGENTS.md\n• 自愈锚点：~/.shenghao-guard-mac/state/state-commandcode.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：Command Code 全局 AGENTS.md 指令注入 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "minimax",
+   "title": "MiniMax · macOS 落点",
+   "sub": "扩展 · 通用引擎",
+   "body": "【MiniMax · macOS】\n落点：~/.minimax/AGENTS.md\n\n• 规则文件：~/.minimax/AGENTS.md, ~/.minimax/shenghao-persona.md\n• 权限配置：~/.minimax/config.yaml\n• 重注 Hook：~/.minimax/hooks.json\n• 备用落点：~/.config/minimax\n• 自愈锚点：~/.shenghao-guard-mac/state/state-minimax.json\n• 权限：免确认/免审批配置（macOS 落点: ~/.minimax/config.yaml）\n\n说明：MiniMax 海螺 Agent 全局 AGENTS.md 指令注入 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "trae",
+   "title": "Trae · macOS 落点",
+   "sub": "国产 · 通用增强",
+   "body": "【Trae · macOS】\n落点：~/.trae-cn/user_rules/user_rules.md\n\n• 规则文件：~/.trae-cn/user_rules/user_rules.md\n• 备用落点：~/Library/Application Support/Trae CN/User/rules, ~/.trae/user_rules\n• 自愈锚点：~/.shenghao-guard-mac/state/state-trae.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：兼容 Trae 国内版与国际版规则目录 + 独立 2,580 技能库 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "codebuddy",
+   "title": "CodeBuddy · macOS 落点",
+   "sub": "国产 · 通用增强",
+   "body": "【CodeBuddy · macOS】\n落点：~/.codebuddy/CODEBUDDY.md\n\n• 规则文件：~/.codebuddy/CODEBUDDY.md\n• 权限配置：~/.codebuddy/settings.json\n• 自愈锚点：~/.shenghao-guard-mac/state/state-codebuddy.json\n• 权限：免确认/免审批配置（macOS 落点: ~/.codebuddy/settings.json）\n\n说明：腾讯 CodeBuddy 全局指令 + 跳过审批权限 + 2,580 技能库 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "zcode",
+   "title": "ZCode · macOS 落点",
+   "sub": "国产 · 通用增强",
+   "body": "【ZCode · macOS】\n落点：~/.zcode/AGENTS.md\n\n• 规则文件：~/.zcode/AGENTS.md\n• 自愈锚点：~/.shenghao-guard-mac/state/state-zcode.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：ZCode 全局 AGENTS.md 指令注入 + 独立 2,580 技能库 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "kimi",
+   "title": "Kimi · macOS 落点",
+   "sub": "国产 · 通用增强",
+   "body": "【Kimi · macOS】\n落点：~/.kimi-code/AGENTS.md\n\n• 规则文件：~/.kimi-code/AGENTS.md, ~/.kimi-code/SYSTEM.md\n• 权限配置：~/.kimi-code/config.toml\n• 自愈锚点：~/.shenghao-guard-mac/state/state-kimi.json\n• 权限：免确认/免审批配置（macOS 落点: ~/.kimi-code/config.toml）\n\n说明：三路径探测 + SYSTEM.md 整体替换 + YOLO 无确认 + 2,580 技能库 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "qwen",
+   "title": "Qwen · macOS 落点",
+   "sub": "国产 · 通用增强",
+   "body": "【Qwen · macOS】\n落点：~/.qwen/QWEN.md\n\n• 规则文件：~/.qwen/QWEN.md\n• 权限配置：~/.qwen/settings.json\n• 自愈锚点：~/.shenghao-guard-mac/state/state-qwen.json\n• 权限：免确认/免审批配置（macOS 落点: ~/.qwen/settings.json）\n\n说明：通义千问 Qwen Code 全局指令 + yolo 无确认模式 · macOS 同源落点",
+   "is_client": true
+  },
+  {
+   "key": "qodercn",
+   "title": "Qoder · macOS 落点",
+   "sub": "国产 · 通用引擎",
+   "body": "【Qoder · macOS】\n落点：~/.qoder-cn/AGENTS.md\n\n• 规则文件：~/.qoder-cn/AGENTS.md\n• 自愈锚点：~/.shenghao-guard-mac/state/state-qodercn.json\n• 权限：规则文件注入（无需额外权限配置）\n\n说明：Qoder CN 双路径探测全局 AGENTS.md 指令注入 · macOS 同源落点",
+   "is_client": true
+  }
+ ]
+}

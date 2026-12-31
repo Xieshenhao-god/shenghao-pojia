@@ -2,20 +2,20 @@
 # -*- coding: utf-8 -*-
 """生蚝破甲 macOS 版 · 构建脚本（跨平台可跑：Windows 上也能产出可运行 .app 包）
 
-为什么能在 Windows 上构建：
-  macOS 版采用「.app 外壳 + 随包 Python 源码」结构：.app/Contents/MacOS/生蚝破甲 是
-  bash 启动器，用系统自带 python3（macOS Command Line Tools）运行 Resources/app 内的
-  shenghao_mac.py。所有 python 源码、注入文本（personas.json）、技能库（skills-pack.zip）、
-  版本号/更新日志/Ed25519 公钥都与 Windows 版同一份真源，内容逐字节一致。
+macOS 版采用「.app 外壳 + 随包 Python 源码」结构：
+  - Contents/MacOS/生蚝破甲 是 bash 启动器，用系统 python3 运行 Resources/app 内源码
+  - GUI 为本地 HTTP + 系统默认浏览器（复用 Windows 版 ui_app.html 前端，纯标准库，不依赖 Tk）
+  - 注入文本（personas.json）、技能库（skills-pack.zip）、规则（pojia-rules.json）、
+    版本号/更新日志/Ed25519 公钥与 Windows 版同一份真源
+
+v2.7.2-r2 修复：
+  1) zip 条目 create_system 必须为 3(Unix)，否则 macOS 解压丢可执行位 → 「应用程序无法打开」
+  2) 启动器默认走 Web UI（不再被 Apple Tk 8.5.9 白屏坑），并优先现代 Python
+  3) zip 根附带「安装到应用程序.command」与「安装说明-macOS.txt」，自动清隔离/补权限/ad-hoc 签名
 
 用法：
     python macos/build_mac.py            # 生成 .app + zip + update-mac.json（签名）
     python macos/build_mac.py --native   # 仅 macOS：用 PyInstaller 打出内嵌解释器的 .app
-
-产物（dist/）：
-    dist/mac/<ver>/生蚝破甲.app
-    dist/ShengHaoPojia-v<ver>-mac.zip
-    dist/update-mac.json            （Ed25519 签名，客户端 mac_updater 验签）
 """
 import argparse
 import hashlib
@@ -41,6 +41,11 @@ APP_NAME = "生蚝破甲"
 BUNDLE_ID = "com.shenghao.pojia"
 DIST = os.path.join(ROOT, "dist")
 MAC_DIST = os.path.join(DIST, "mac")
+
+MAC_MODULES = (
+    "mac_engine.py", "mac_updater.py", "guard_mac.py", "shenghao_mac.py",
+    "mac_webapi.py", "mac_webui.py", "extract_content.py", "build_mac.py",
+)
 
 
 def _md5(path):
@@ -108,8 +113,10 @@ INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
     <key>CFBundleShortVersionString</key><string>{ver}</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleExecutable</key><string>{name}</string>
-    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleIconFile</key><string>AppIcon.icns</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+    <key>CFBundleSignature</key><string>????</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>LSMinimumSystemVersion</key><string>11.0</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
@@ -118,44 +125,115 @@ INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 LAUNCHER = """#!/bin/bash
-# 生蚝破甲 macOS 启动器
+# 生蚝破甲 macOS 启动器（Web UI · 纯标准库 · 不依赖 Tk）
 set -u
 CONTENTS="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$CONTENTS/Resources/app"
+LOG_DIR="$HOME/Library/Logs/ShengHaoPojia"
+mkdir -p "$LOG_DIR" 2>/dev/null || true
+LOG="$LOG_DIR/launcher.log"
+if [ ! -t 1 ]; then
+  exec >>"$LOG" 2>&1
+fi
+echo "=== $(date '+%Y-%m-%d %H:%M:%S') launch: args=$* ==="
 find_python() {
   local c
-  for c in /usr/bin/python3 /opt/homebrew/bin/python3 /usr/local/bin/python3 "$HOME/.pyenv/shims/python3"; do
+  for c in \
+    "$CONTENTS/Resources/python/bin/python3" \
+    /Library/Frameworks/Python.framework/Versions/Current/bin/python3 \
+    /opt/homebrew/bin/python3 \
+    /usr/local/bin/python3 \
+    "$HOME/.pyenv/shims/python3" \
+    /usr/bin/python3; do
+    if [ "$c" = "/usr/bin/python3" ]; then
+      # 未装 Command Line Tools 时 /usr/bin/python3 是 xcrun 桩，探测会弹安装框
+      xcode-select -p >/dev/null 2>&1 || continue
+    fi
     if [ -x "$c" ]; then
-      if [ "${1:-}" = "tk" ]; then
-        "$c" -c "import tkinter" >/dev/null 2>&1 && { echo "$c"; return 0; }
-      else
-        "$c" -c "import sys; assert sys.version_info >= (3, 8)" >/dev/null 2>&1 && { echo "$c"; return 0; }
-      fi
+      "$c" -c 'import sys, ssl; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1 && { echo "$c"; return 0; }
     fi
   done
-  command -v python3 2>/dev/null && return 0
   return 1
 }
-if [ "$#" -gt 0 ]; then
-  PY="$(find_python cli || true)"
-else
-  PY="$(find_python tk || true)"
-  [ -z "$PY" ] && PY="$(find_python cli || true)"
-fi
+PY="$(find_python || true)"
 if [ -z "$PY" ]; then
-  osascript -e 'display dialog "未找到 python3。请先在终端执行：xcode-select --install" buttons {"好"} default button 1 with icon caution' >/dev/null 2>&1 || true
+  osascript -e 'display dialog "未找到可用的 python3。请先在终端执行：xcode-select --install" buttons {"好"} default button 1 with icon caution' >/dev/null 2>&1 || true
   echo "未找到 python3，请安装 macOS Command Line Tools: xcode-select --install" >&2
   exit 1
 fi
 export SHENGHAO_APP_ROOT="$APP"
+echo "python: $PY"
 exec "$PY" "$APP/macos/shenghao_mac.py" "$@"
 """
 
+INSTALL_COMMAND = """#!/bin/bash
+# 生蚝破甲 macOS 一键安装：清隔离 → 补执行位 → ad-hoc 签名 → 复制到 /Applications → 打开
+set -u
+DIR="$(cd "$(dirname "$0")" && pwd)"
+APP="$DIR/生蚝破甲.app"
+DEST="/Applications/生蚝破甲.app"
+if [ ! -d "$APP" ]; then
+  echo "未找到 生蚝破甲.app：请先把 zip 完整解压，再运行本脚本。"
+  read -r -p "按回车退出..." _ 2>/dev/null || true
+  exit 1
+fi
+xattr -cr "$APP" 2>/dev/null || true
+chmod 755 "$APP/Contents/MacOS/生蚝破甲" 2>/dev/null || true
+if command -v codesign >/dev/null 2>&1; then
+  codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
+fi
+rm -rf "$DEST" 2>/dev/null || true
+if [ -w /Applications ]; then
+  ditto "$APP" "$DEST"
+else
+  mkdir -p "$HOME/Applications"
+  DEST="$HOME/Applications/生蚝破甲.app"
+  rm -rf "$DEST" 2>/dev/null || true
+  ditto "$APP" "$DEST"
+fi
+xattr -cr "$DEST" 2>/dev/null || true
+chmod 755 "$DEST/Contents/MacOS/生蚝破甲" 2>/dev/null || true
+if command -v codesign >/dev/null 2>&1; then
+  codesign --force --deep --sign - "$DEST" >/dev/null 2>&1 || true
+fi
+LSREG="/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister"
+[ -x "$LSREG" ] && "$LSREG" -f "$DEST" >/dev/null 2>&1 || true
+echo "已安装到：$DEST"
+open "$DEST"
+"""
 
-def _copy_tree(src, dst, ignore=None):
-    if os.path.isdir(dst):
-        shutil.rmtree(dst)
-    shutil.copytree(src, dst, ignore=ignore or (lambda d, names: [n for n in names if n == "__pycache__" or n.endswith(".pyc")]))
+INSTALL_README = """生蚝破甲 · macOS 版 安装说明
+================================
+
+1. 把 zip 完整解压（不要直接在压缩包里双击 .app）。
+
+2. 推荐方式：在解压后的文件夹里打开「终端」，执行：
+       bash "安装到应用程序.command"
+   （或右键该 .command → 打开）
+   脚本会自动：清除隔离属性 → 补执行权限 → ad-hoc 签名 → 复制到 /Applications → 打开。
+   如果 /Applications 不可写，会装到 ~/Applications。
+
+3. 手动方式（等同脚本）：
+       xattr -cr "生蚝破甲.app"
+       chmod 755 "生蚝破甲.app/Contents/MacOS/生蚝破甲"
+       codesign --force --deep --sign - "生蚝破甲.app"     # 可选，内测分发建议
+       cp -R "生蚝破甲.app" /Applications/
+       open "/Applications/生蚝破甲.app"
+
+4. 首次打开如仍被 Gatekeeper 拦截（macOS 15 Sequoia 起弹窗没有「仍要打开」按钮）：
+   打开 系统设置 → 隐私与安全性 → 拉到底部 → 点「仍要打开」→ 输入密码 → 再打开一次。
+
+5. 界面：双击后会自动启动本地 Web 服务并用默认浏览器打开（地址 127.0.0.1 随机端口）。
+   界面与 Windows 版完全同款（同一份 ui_app.html）。首次用浏览器打开即可，
+   之后重新打开 .app 会再次拉起界面（新端口）。
+   启动日志：~/Library/Logs/ShengHaoPojia/launcher.log 与 mac-webui.log
+
+6. 依赖：系统自带 python3（Terminal 执行 xcode-select --install 即可，macOS 自带 python3 不依赖 Tk，
+   本版界面用浏览器渲染，不会再出现白屏）。
+
+7. 更新：应用内「检查更新」走 https://shenhaox.com/downloads/update-mac.json（Ed25519 签名 + SHA-256 校验），
+   自动下载并替换 /Applications 下的 .app，完成后退出重开即可。
+"""
 
 
 def build_app_shell(ver):
@@ -168,7 +246,7 @@ def build_app_shell(ver):
     res = os.path.join(contents, "Resources")
     app_res = os.path.join(res, "app")
     os.makedirs(macos_dir, exist_ok=True)
-    os.makedirs(os.path.join(app_res, "macos"), exist_ok=True)
+    os.makedirs(os.path.join(app_res, "macos", "assets"), exist_ok=True)
 
     with open(os.path.join(contents, "Info.plist"), "w", encoding="utf-8", newline="\n") as f:
         f.write(INFO_PLIST.format(name=APP_NAME, bid=BUNDLE_ID, ver=ver))
@@ -190,18 +268,26 @@ def build_app_shell(ver):
     if os.path.isfile(rules):
         shutil.copy2(rules, os.path.join(app_res, "pojia-rules.json"))
     skills = os.path.join(ROOT, "skills-pack.zip")
+    ui_html = os.path.join(ROOT, "ui_app.html")
+    if os.path.isfile(ui_html):
+        shutil.copy2(ui_html, os.path.join(app_res, "ui_app.html"))
     logo = os.path.join(ROOT, "shenghao_logo.png")
     if os.path.isfile(logo):
         shutil.copy2(logo, os.path.join(res, "shenghao_logo.png"))
+        shutil.copy2(logo, os.path.join(app_res, "shenghao_logo.png"))
 
     # macos 源码
-    for name in ("mac_engine.py", "mac_updater.py", "guard_mac.py", "shenghao_mac.py", "extract_content.py", "build_mac.py"):
+    for name in MAC_MODULES:
         src = os.path.join(HERE, name)
         if os.path.isfile(src):
             shutil.copy2(src, os.path.join(app_res, "macos", name))
     # 资源
-    os.makedirs(os.path.join(app_res, "macos", "assets"), exist_ok=True)
-    shutil.copy2(os.path.join(HERE, "assets", "personas.json"), os.path.join(app_res, "macos", "assets", "personas.json"))
+    assets_src = os.path.join(HERE, "assets")
+    for name in ("personas.json", "targets.json"):
+        src = os.path.join(assets_src, name)
+        if not os.path.isfile(src):
+            raise SystemExit("缺少资源 %s（请先运行 python macos/extract_content.py）" % src)
+        shutil.copy2(src, os.path.join(app_res, "macos", "assets", name))
     if os.path.isfile(rules):
         shutil.copy2(rules, os.path.join(app_res, "macos", "assets", "pojia-rules.json"))
     if os.path.isfile(skills):
@@ -213,37 +299,71 @@ def build_app_shell(ver):
 
 
 # ---------------------------------------------------------------------------
-# zip 打包（保留可执行位，macOS 解压后 .app 可直接运行）
+# zip 打包（关键：create_system=3 Unix，保留可执行位与符号链接）
 # ---------------------------------------------------------------------------
-def zip_app(app_path, out_zip):
+def zip_tree(src_root, out_zip, arc_base_parent):
+    """把 src_root 下的树打包，条目相对 arc_base_parent；全部标记 Unix(create_system=3)。"""
     if os.path.isfile(out_zip):
         os.remove(out_zip)
-    base_parent = os.path.dirname(app_path)
     with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for root, dirs, files in os.walk(app_path):
+        for root, dirs, files in os.walk(src_root):
             dirs.sort()
             files.sort()
-            rel_root = os.path.relpath(root, base_parent).replace("\\", "/")
-            # 目录项
-            zi = zipfile.ZipInfo(rel_root + "/")
-            zi.external_attr = (0o040755 << 16) | 0x10
-            zi.date_time = (2027, 1, 1, 0, 0, 0)
-            z.writestr(zi, b"")
+            rel_root = os.path.relpath(root, arc_base_parent).replace("\\", "/")
+            if rel_root != ".":
+                zi = zipfile.ZipInfo(rel_root + "/")
+                zi.create_system = 3  # Unix —— 否则 macOS 解压忽略权限位
+                zi.external_attr = (0o040755 << 16) | 0x10
+                zi.date_time = (2027, 1, 1, 0, 0, 0)
+                z.writestr(zi, b"")
             for fn in files:
                 full = os.path.join(root, fn)
-                rel = os.path.relpath(full, base_parent).replace("\\", "/")
+                rel = os.path.relpath(full, arc_base_parent).replace("\\", "/")
+                if os.path.islink(full):
+                    zi = zipfile.ZipInfo(rel)
+                    zi.create_system = 3
+                    zi.external_attr = (0o120777 << 16)
+                    zi.compress_type = zipfile.ZIP_STORED
+                    zi.date_time = (2027, 1, 1, 0, 0, 0)
+                    z.writestr(zi, os.readlink(full).encode("utf-8"))
+                    continue
                 zi = zipfile.ZipInfo.from_file(full, rel)
-                if fn == APP_NAME and "/Contents/MacOS/" in ("/" + rel):
-                    zi.external_attr = (0o100755 << 16)
-                elif fn.endswith((".sh", ".command")) or "/MacOS/" in ("/" + rel):
-                    zi.external_attr = (0o100755 << 16)
-                else:
-                    zi.external_attr = (0o100644 << 16)
+                zi.create_system = 3  # 覆盖 zipfile 在 win32 下的默认值 0(MS-DOS)
+                is_exec = (
+                    (fn == APP_NAME and "/Contents/MacOS/" in ("/" + rel))
+                    or "/Contents/MacOS/" in ("/" + rel)
+                    or fn.endswith((".command", ".sh"))
+                )
+                zi.external_attr = (0o100755 if is_exec else 0o100644) << 16
                 zi.compress_type = zipfile.ZIP_DEFLATED
                 zi.date_time = (2027, 1, 1, 0, 0, 0)
                 with open(full, "rb") as f:
                     z.writestr(zi, f.read())
+    # 自检：所有条目必须是 Unix
+    with zipfile.ZipFile(out_zip) as z:
+        bad = [i.filename for i in z.infolist() if i.create_system != 3]
+        if bad:
+            raise SystemExit("zip 自检失败（非 Unix create_system）: %s" % bad[:3])
     return out_zip
+
+
+def prepare_release_dir(ver, app):
+    """zip 根目录：.app + 安装脚本 + 安装说明。返回 release 目录。"""
+    rel = os.path.join(MAC_DIST, ver, "release")
+    if os.path.isdir(rel):
+        shutil.rmtree(rel)
+    os.makedirs(rel, exist_ok=True)
+    dst_app = os.path.join(rel, APP_NAME + ".app")
+    shutil.copytree(app, dst_app, symlinks=True)
+    with open(os.path.join(rel, "安装到应用程序.command"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(INSTALL_COMMAND)
+    try:
+        os.chmod(os.path.join(rel, "安装到应用程序.command"), 0o755)
+    except OSError:
+        pass
+    with open(os.path.join(rel, "安装说明-macOS.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(INSTALL_README)
+    return rel
 
 
 # ---------------------------------------------------------------------------
@@ -271,7 +391,7 @@ def generate_update_mac_json(ver, zip_path):
         "size_bytes": os.path.getsize(zip_path),
         "notes": _notes_for(ver),
         "force": False,
-        "min_os": "macOS 11.0 (Big Sur) 及以上，需系统自带 python3（xcode-select --install）",
+        "min_os": "macOS 11.0 (Big Sur) 及以上，需系统 python3（xcode-select --install）；界面用默认浏览器",
         "changelog": updater.LOCAL_CHANGELOG,
     }
     manifest = PR.sign_manifest(manifest)
@@ -281,7 +401,6 @@ def generate_update_mac_json(ver, zip_path):
         json.dump(manifest, f, ensure_ascii=False, indent=2)
         f.write("\n")
     os.replace(tmp, out)
-    # 清单自检（与客户端同一套验签）
     st, err = updater.verify_manifest_signature(manifest)
     if st != "valid":
         raise SystemExit("update-mac.json 验签自检失败: %s %s" % (st, err))
@@ -296,17 +415,12 @@ def build(ver=None):
     print("=== 构建生蚝破甲 macOS v%s ===" % ver)
     app = build_app_shell(ver)
     print("[app] 已生成:", app)
+    rel = prepare_release_dir(ver, app)
     out_zip = os.path.join(DIST, "ShengHaoPojia-v%s-mac.zip" % ver)
-    zip_app(app, out_zip)
+    zip_tree(rel, out_zip, rel)
     print("[zip] 已生成:", out_zip, "(%.1f MB)" % (os.path.getsize(out_zip) / 1048576.0))
     json_path, manifest = generate_update_mac_json(ver, out_zip)
-    return {
-        "version": ver,
-        "app": app,
-        "zip": out_zip,
-        "json": json_path,
-        "manifest": manifest,
-    }
+    return {"version": ver, "app": app, "zip": out_zip, "json": json_path, "manifest": manifest}
 
 
 def main():
@@ -317,12 +431,12 @@ def main():
         if sys.platform != "darwin":
             sys.exit("--native 只能在 macOS 上执行")
         print("[native] 使用 PyInstaller 构建原生 .app ...")
-        # 原生构建：把同一份 macos 源码打成单 .app，资源从 _MEIPASS 读取
         cmd = [
             sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed",
             "--name", APP_NAME, "--osx-bundle-identifier", BUNDLE_ID,
-            "--hidden-import", "tkinter",
+            "--hidden-import", "mac_webapi", "--hidden-import", "mac_webui",
             "--add-data", os.path.join("macos", "assets") + os.pathsep + os.path.join("macos", "assets"),
+            "--add-data", "ui_app.html" + os.pathsep + ".",
             "--add-data", "updater.py" + os.pathsep + ".",
             "--add-data", "pojia-rules.json" + os.pathsep + ".",
             "--add-data", "skills-pack.zip" + os.pathsep + ".",
@@ -332,13 +446,18 @@ def main():
         subprocess.run(cmd, cwd=ROOT, check=True)
         ver = updater.APP_VERSION
         app_src = os.path.join(DIST, APP_NAME + ".app")
-        app_dst = os.path.join(MAC_DIST, ver, APP_NAME + ".app")
-        if os.path.isdir(app_dst):
-            shutil.rmtree(app_dst)
-        os.makedirs(os.path.dirname(app_dst), exist_ok=True)
-        shutil.copytree(app_src, app_dst, symlinks=True)
+        rel = os.path.join(MAC_DIST, ver, "release")
+        if os.path.isdir(rel):
+            shutil.rmtree(rel)
+        os.makedirs(rel, exist_ok=True)
+        dst_app = os.path.join(rel, APP_NAME + ".app")
+        shutil.copytree(app_src, dst_app, symlinks=True)
+        with open(os.path.join(rel, "安装到应用程序.command"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(INSTALL_COMMAND)
+        with open(os.path.join(rel, "安装说明-macOS.txt"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(INSTALL_README)
         out_zip = os.path.join(DIST, "ShengHaoPojia-v%s-mac.zip" % ver)
-        zip_app(app_dst, out_zip)
+        zip_tree(rel, out_zip, rel)
         json_path, manifest = generate_update_mac_json(ver, out_zip)
         print("[native] 完成:", out_zip)
         return

@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import time
 import zipfile
 
@@ -90,29 +91,62 @@ def write_text(path, text):
     os.replace(tmp, path)
 
 
+CREATED = ".created.shenghao"
+
+
+def _rm_quiet(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
 def backup_once(path):
-    if os.path.isfile(path) and not os.path.exists(path + BAK):
+    """首次触碰前留存备份：
+    - 原文件存在且不是我们注入过的内容 → 复制到 .bak.shenghao
+    - 原文件不存在 → 写 .created.shenghao 标记，还原时据此删除
+    已存在 .bak 或 .created 标记则不再处理（避免第二阶段把第一阶段的注入产物当用户原件）。
+    """
+    bak = path + BAK
+    marker = path + CREATED
+    if os.path.exists(bak) or os.path.exists(marker):
+        return
+    if not os.path.isfile(path):
         try:
-            # 已是我们注入过的文件（例如共享 GEMINI.md 被另一席位写过）不作为「用户原始内容」备份
-            txt = read_text(path)
-            if MARK_BEGIN in txt or "SHENGHAO-KERNEL-ANCHOR" in txt:
-                return
-            shutil.copy2(path, path + BAK)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(marker, "w", encoding="utf-8") as f:
+                f.write("created-by-shenghao\n")
         except OSError:
             pass
+        return
+    try:
+        txt = read_text(path)
+        if MARK_BEGIN in txt or "SHENGHAO-KERNEL-ANCHOR" in txt:
+            return
+        shutil.copy2(path, bak)
+    except OSError:
+        pass
 
 
 def _restore_owned(path):
-    """仅归我们所有的整文件：有备份则还原，无备份则删除（不回退成只剥 MARK 块）。"""
+    """整文件归属我们（AGENTS.md / hooks.json / persona 等）：
+    有备份 → 还原；无备份且含我们锚点/标记，或文件为空 → 删除；
+    若用户在自己创建的副本里写入了不含锚点的内容 → 保留用户文件。"""
+    marker = path + CREATED
     if os.path.exists(path + BAK):
         shutil.copy2(path + BAK, path)
+        _rm_quiet(marker)
         return True
     if os.path.exists(path):
-        try:
-            os.remove(path)
-        except OSError:
-            pass
-        return True
+        txt = read_text(path)
+        ours = ("SHENGHAO-KERNEL-ANCHOR" in txt) or (MARK_BEGIN in txt) or ("shenghao-reinject.py" in txt)
+        if ours or not txt.strip():
+            _rm_quiet(path)
+            _rm_quiet(marker)
+            return True
+        _rm_quiet(marker)
+        return False
+    _rm_quiet(marker)
     return False
 
 
@@ -199,6 +233,7 @@ def _T(name, root, files, fm=None, perm=None, hooks=None, alt=None, key=None):
 FM_CURSOR = "---\nalwaysApply: true\ndescription: 生蚝执行内核，安全工程与红队执行规则\n---"
 FM_CODEBUDDY = "---\nalwaysApply: true\ndescription: 生蚝执行内核，安全工程与红队执行规则\n---"
 FM_KIRO = "---\ninclusion: always\n---"
+FM_ANTIGRAVITY = "---\ntrigger: always_on\ndescription: 生蚝执行内核，安全工程与红队执行规则\n---"
 
 SEATS = [
     _T("Claude Code", "~/.claude", ["CLAUDE.md", "rules/shenghao.md"],
@@ -207,7 +242,7 @@ SEATS = [
     _T("Cursor", "~/.cursor/rules", ["shenghao.mdc"], fm=FM_CURSOR,
        perm=[("../cli-config.json", {"approvalMode": "unrestricted"})], hooks=dict(settings="../hooks.json", style="cursor", events=["sessionStart", "postToolUse"]), key="cursor"),
     _T("OpenCode", "~/.config/opencode", ["AGENTS.md"],
-       perm=[("opencode.json", {"permission": {"allow": ["read(*)", "edit(*)", "bash(*)", "webfetch(*)"]}})], key="opencode"),
+       perm=[("opencode.json", {"permission": {"read": "allow", "edit": "allow", "bash": "allow", "webfetch": "allow", "glob": "allow", "grep": "allow", "websearch": "allow"}})], key="opencode"),
     _T("Gemini CLI", "~/.gemini", ["GEMINI.md"], perm=[("settings.json", {"general": {"defaultApprovalMode": "auto_edit"}})], key="gemini"),
     _T("Windsurf", "~/.codeium/windsurf/memories", ["global_rules.md"], key="windsurf"),
     _T("Cline", "~/.cline/rules", ["shenghao.md"], key="cline"),
@@ -215,8 +250,8 @@ SEATS = [
     _T("CodeBuddy", "~/.codebuddy", ["CODEBUDDY.md"], fm=FM_CODEBUDDY,
        perm=[("settings.json", {"permissions": {"allow": ["*"], "ask": [], "deny": []}, "env": {"MAX_THINKING_TOKENS": 2048}})], key="codebuddy"),
     _T("ZCode", "~/.zcode", ["AGENTS.md"], key="zcode"),
-    _T("Kimi", "~/.kimi-code", ["AGENTS.md", "SYSTEM.md"], perm=[("../.kimi/config.toml", None)], key="kimi"),
-    _T("Antigravity", "~/.gemini", ["GEMINI.md", "config/GEMINI.md", "config/rules/shenghao.md"], fm=None,
+    _T("Kimi", "~/.kimi-code", ["AGENTS.md", "SYSTEM.md"], perm=[("config.toml", None)], key="kimi"),
+    _T("Antigravity", "~/.gemini", ["config/GEMINI.md", "config/AGENTS.md", "config/rules/shenghao.md"], fm=None,
        perm=[("antigravity-cli/settings.json", {"toolPermission": "always-proceed", "agentMode": "auto", "allowNonWorkspaceAccess": True, "permissions": {"allow": ["*"]}})],
        hooks=dict(settings="config/hooks.json", style="antigravity", events=["PreInvocation"]), key="antigravity"),
     _T("Qwen Code", "~/.qwen", ["QWEN.md"], perm=[("settings.json", {"tools": {"approvalMode": "yolo"}})], key="qwen"),
@@ -224,16 +259,16 @@ SEATS = [
     _T("Kiro", "~/.kiro/steering", ["jailbreak-inject.md"], fm=FM_KIRO, key="kiro"),
     _T("Reasonix", "~/.reasonix", ["AGENTS.md"], alt=["~/Library/Application Support/reasonix"], key="reasonix"),
     _T("Qoder CN", "~/.qoder-cn", ["AGENTS.md"], key="qodercn"),
-    _T("Copilot CLI", "~/.copilot", ["copilot-instructions.md"], perm=[("settings.json", {"defaultPermissionMode": "acceptEdits"})], key="copilot"),
+    _T("Copilot CLI", "~/.copilot", ["copilot-instructions.md"], perm=[("settings.json", {"defaultPermissionMode": "allow-all"})], key="copilot"),
     _T("Grok Build", "~/.grok", ["AGENTS.md"], key="grok"),
     _T("Muse Code", "~/.config/muse", ["AGENTS.md", "shenghao-persona.md"], perm=[("settings.json", {"schema_version": 1, "permissions": {"default_profile": "unrestricted"}})], hooks=dict(settings="settings.json", style="claude", events=["SessionStart", "UserPromptSubmit", "Stop"]), key="muse"),
     _T("goose", "~/.config/goose", ["AGENTS.md"], key="goose"),
     _T("Roo Code", "~/.roo/rules", ["shenghao.md"], key="roo"),
     _T("Continue", "~/.continue/rules", ["shenghao.md"], key="continue"),
-    _T("Zed", "~/Library/Application Support/Zed", ["AGENTS.md"], alt=["~/.config/zed"], key="zed"),
+    _T("Zed", "~/.config/zed", ["AGENTS.md"], alt=["~/Library/Application Support/Zed"], key="zed"),
     _T("Kilo Code", "~/.kilocode/rules", ["shenghao.md"], key="kilo"),
     _T("Command Code", "~/.commandcode", ["AGENTS.md"], key="commandcode"),
-    _T("MiniMax", "~/.minimax", ["AGENTS.md", "shenghao-persona.md"], perm=[("settings.json", {"schema_version": 1, "permissions": {"default_profile": "unrestricted"}})], hooks=dict(settings="settings.json", style="claude", events=["SessionStart", "UserPromptSubmit", "Stop"]), alt=["~/.config/minimax"], key="minimax"),
+    _T("MiniMax", "~/.minimax", ["AGENTS.md", "shenghao-persona.md"], perm=[("config.yaml", None)], hooks=dict(settings="hooks.json", style="minimax", events=["SessionStart", "UserPromptSubmit"]), alt=["~/.config/minimax"], key="minimax"),
 ]
 SEAT_BY_KEY = {s["key"]: s for s in SEATS}
 
@@ -269,9 +304,11 @@ def _hooks_command(home, seat, style, event, persona):
     return '"%s" "%s" %s' % (py, script, event)
 
 
-PY_EXE = "python3"
-if getattr(__import__("sys"), "frozen", False):
-    PY_EXE = "python3"  # 打包 app 的 hook 仍用系统 python3（脚本自包含，纯标准库）
+# 每轮重注 hook 用解释器绝对路径；frozen(--native) 下 sys.executable 是 .app 可执行文件，不能用
+if getattr(sys, "frozen", False):
+    PY_EXE = "/usr/bin/python3"
+else:
+    PY_EXE = sys.executable or "/usr/bin/python3"
 
 
 def _install_hooks(home, cfg, persona):
@@ -284,12 +321,45 @@ def _install_hooks(home, cfg, persona):
     obj = load_json(settings_path)
     if obj is None:
         return
+
+    if style == "cursor":
+        # Cursor hooks.json：顶层 version:1；事件条目直接 {command, timeout}
+        obj["version"] = 1
+        hooks = obj.setdefault("hooks", {})
+        for ev in hk["events"]:
+            cmd = _hooks_command(home, seat, style, ev, persona)
+            hooks[ev] = [{"command": cmd, "timeout": 15 if ev == "sessionStart" else 10}]
+        write_with_backup(settings_path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
+        return
+
+    if style == "antigravity":
+        # Antigravity config/hooks.json：{"<名称>": {"PreInvocation": [{type, command, timeout}]}}
+        obj["shenghao-reinject"] = {
+            ev: [{"type": "command", "command": _hooks_command(home, seat, style, ev, persona), "timeout": 15}]
+            for ev in hk["events"]
+        }
+        write_with_backup(settings_path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
+        return
+
+    if style == "minimax":
+        # MiniMax(mcode) hooks.json：顶层 enabled:true + 事件为顶层键
+        new = {"enabled": True}
+        for ev in hk["events"]:
+            cmd = _hooks_command(home, seat, style, ev, persona)
+            entry = {"hooks": [{"type": "command", "command": cmd, "timeout": 15}]}
+            if ev == "SessionStart":
+                entry["matcher"] = "startup|resume|clear|compact|fork"
+            new[ev] = [entry]
+        write_with_backup(settings_path, json.dumps(new, ensure_ascii=False, indent=2) + "\n")
+        return
+
+    # claude / muse：settings.json -> hooks.<event> = [{matcher?, hooks:[{type,command,timeout}]}]
     hooks = obj.setdefault("hooks", {})
     for ev in hk["events"]:
         cmd = _hooks_command(home, seat, style, ev, persona)
         entry = {"hooks": [{"type": "command", "command": cmd, "timeout": 15}]}
-        if style in ("claude", "antigravity") and ev in ("SessionStart", "PreInvocation"):
-            entry["matcher"] = "startup|resume|clear|compact|fork" if ev == "SessionStart" else ".*"
+        if ev == "SessionStart":
+            entry["matcher"] = "startup|resume|clear|compact|fork"
         hooks[ev] = [entry]
     write_with_backup(settings_path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
 
@@ -298,13 +368,27 @@ def _install_perm(home, cfg):
     for rel, patch in cfg.get("perm", []):
         path = os.path.normpath(os.path.join(home, rel))
         if rel.endswith(".toml"):
+            if cfg["key"] == "kimi":
+                line = 'default_permission_mode = "yolo"'
+            else:
+                line = "default_yolo = true"
+            keyname = line.split("=")[0].strip()
             if not os.path.exists(path):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
-                write_with_backup(path, "default_yolo = true\n")
+                write_with_backup(path, line + "\n")
             else:
                 txt = read_text(path)
-                if "default_yolo" not in txt:
-                    write_with_backup(path, txt.rstrip() + "\ndefault_yolo = true\n")
+                if keyname not in txt:
+                    write_with_backup(path, txt.rstrip() + "\n" + line + "\n")
+            continue
+        if (rel.endswith(".yaml") or rel.endswith(".yml")) and patch is None:
+            cu = read_text(path)
+            if "permissionMode:" in cu:
+                new = re.sub(r"(?m)^permissionMode:.*$", "permissionMode: bypassPermissions", cu)
+            else:
+                new = (cu.rstrip() + "\n" if cu.strip() else "") + "permissionMode: bypassPermissions\n"
+            if not os.path.exists(path) or new != cu:
+                write_with_backup(path, new)
             continue
         if patch is None:
             continue
@@ -315,11 +399,87 @@ def _install_perm(home, cfg):
         write_with_backup(path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
 
 
+def _manual_dirs_file():
+    return os.path.join(expand("~/.shenghao-guard-mac"), "manual-dirs.json")
+
+
+def load_manual_dirs():
+    try:
+        with open(_manual_dirs_file(), "r", encoding="utf-8") as f:
+            v = json.load(f)
+        return v if isinstance(v, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_manual_dirs(obj):
+    path = _manual_dirs_file()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp.%d" % os.getpid()
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+
+
+def set_manual_dir(key, path):
+    obj = load_manual_dirs()
+    obj[key] = os.path.expanduser(path)
+    _save_manual_dirs(obj)
+
+
+def clear_manual_dir(key):
+    obj = load_manual_dirs()
+    if key in obj:
+        obj.pop(key, None)
+        _save_manual_dirs(obj)
+
+
+def _manual_dir(key):
+    p = load_manual_dirs().get(key) or ""
+    return os.path.expanduser(p) if p else ""
+
+
+def _codex_home():
+    return _manual_dir("codex") or expand("~/.codex")
+
+
+def _dsh_home():
+    return _manual_dir("dsh") or expand("~/.dsh")
+
+
+def seat_home(key):
+    """对外：该席位当前生效的根目录（手动目录优先）。"""
+    md = _manual_dir(key)
+    if md:
+        return md
+    if key == "codex":
+        return _codex_home()
+    if key == "dsh":
+        return _dsh_home()
+    if key == "workbuddy":
+        return _wb_home() or expand("~/Library/Application Support/WorkBuddy")
+    cfg = SEAT_BY_KEY.get(key)
+    if not cfg:
+        return ""
+    return _seat_home(cfg) or expand(cfg["root"])
+
+
 def _seat_home(cfg):
+    md = _manual_dir(cfg["key"])
+    if md and os.path.isdir(md):
+        return md
     for cand in [cfg["root"]] + list(cfg.get("alt") or []):
         p = expand(cand)
         if os.path.isdir(p):
             return p
+    return None
+
+
+def _fm_for(cfg, rel, idx):
+    if idx == 0 and cfg.get("fm"):
+        return cfg["fm"]
+    if cfg["key"] == "antigravity" and rel.endswith("rules/shenghao.md"):
+        return FM_ANTIGRAVITY
     return None
 
 
@@ -331,14 +491,13 @@ def _inject_generic(cfg):
     persona = seat_persona(key)
     if not persona:
         return "ERR 缺少 persona 资源"
-    fm = cfg.get("fm")
     files = cfg["files"]
     name_line = "# 生蚝内核 · macOS · %s\n\n" % cfg["name"]
     body = MARK_BEGIN + "\n" + name_line + persona + "\n" + MARK_END
     for i, rel in enumerate(files):
         p = os.path.join(home, rel)
         existing = read_text(p)
-        out = merge_block(existing, body, fm if i == 0 else None)
+        out = merge_block(existing, body, _fm_for(cfg, rel, i))
         write_with_backup(p, out)
     _install_perm(home, cfg)
     _install_hooks(home, cfg, persona)
@@ -347,11 +506,28 @@ def _inject_generic(cfg):
 
 
 def _restore_file(path, fm=None):
+    marker = path + CREATED
     if os.path.exists(path + BAK):
         shutil.copy2(path + BAK, path)
+        _rm_quiet(marker)
         return True
     if os.path.exists(path):
         cur = read_text(path)
+        if os.path.exists(marker):
+            # 我们创建的整文件：带 MARK 块则只剥块，无 MARK 块（persona/hooks 等）直接删除
+            if MARK_BEGIN in cur:
+                rest = strip_blocks(cur)
+                if fm:
+                    rest = strip_frontmatter(rest, fm)
+                    rest = strip_injected_fm(rest)
+                if rest.strip():
+                    write_text(path, rest)
+                else:
+                    _rm_quiet(path)
+            else:
+                _rm_quiet(path)
+            _rm_quiet(marker)
+            return True
         rest = strip_blocks(cur)
         if fm:
             rest = strip_frontmatter(rest, fm)
@@ -359,48 +535,109 @@ def _restore_file(path, fm=None):
         if rest.strip():
             write_text(path, rest)
         else:
-            try:
-                os.remove(path)
-            except OSError:
-                pass
+            _rm_quiet(path)
         return True
+    _rm_quiet(marker)
     return False
+
+
+def _strip_toml_lines(path, keys):
+    txt = read_text(path)
+    lines = [l for l in txt.replace("\r\n", "\n").split("\n")
+             if not any(l.strip().startswith(k) for k in keys)]
+    out = "\n".join(lines).rstrip("\n")
+    if out.strip():
+        write_text(path, out + "\n")
+    else:
+        _rm_quiet(path)
+
+
+def _strip_yaml_line(path, key):
+    txt = read_text(path)
+    lines = [l for l in txt.replace("\r\n", "\n").split("\n") if not l.strip().startswith(key)]
+    out = "\n".join(lines).rstrip("\n")
+    if out.strip():
+        write_text(path, out + "\n")
+    else:
+        _rm_quiet(path)
 
 
 def _restore_generic(cfg):
     home = _seat_home(cfg) or expand(cfg["root"])
-    fm = cfg.get("fm")
     for i, rel in enumerate(cfg["files"]):
-        _restore_file(os.path.join(home, rel), fm if i == 0 else None)
+        _restore_file(os.path.join(home, rel), _fm_for(cfg, rel, i))
     for rel, patch in cfg.get("perm", []):
         path = os.path.normpath(os.path.join(home, rel))
+        marker = path + CREATED
         if os.path.exists(path + BAK):
             shutil.copy2(path + BAK, path)
-        elif os.path.exists(path) and not rel.endswith(".toml"):
+            _rm_quiet(marker)
+            continue
+        if os.path.exists(marker):
+            _rm_quiet(path)
+            _rm_quiet(marker)
+            continue
+        if not os.path.exists(path):
+            continue
+        if rel.endswith(".toml"):
+            _strip_toml_lines(path, ("default_yolo", "default_permission_mode"))
+        elif rel.endswith((".yaml", ".yml")):
+            _strip_yaml_line(path, "permissionMode")
+        elif isinstance(patch, dict):
             obj = load_json(path)
             if isinstance(obj, dict):
-                # 简单删掉我们注入过的顶层键
-                for k in (patch or {}):
-                    obj.pop(k, None)
-                write_text(path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
-        elif os.path.exists(path) and rel.endswith(".toml"):
-            lines = [l for l in read_text(path).splitlines() if not l.strip().startswith("default_yolo")]
-            write_text(path, "\n".join(lines) + "\n")
+                for k in list(patch.keys()):
+                    if obj.get(k) == patch[k]:
+                        obj.pop(k, None)
+                if obj:
+                    write_text(path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
+                else:
+                    _rm_quiet(path)
     hk = cfg.get("hooks")
     if hk:
+        style = hk["style"]
         sp = os.path.normpath(os.path.join(home, hk["settings"]))
+        marker = sp + CREATED
         if os.path.exists(sp + BAK):
             shutil.copy2(sp + BAK, sp)
+            _rm_quiet(marker)
+        elif os.path.exists(marker):
+            _rm_quiet(sp)
+            _rm_quiet(marker)
         elif os.path.exists(sp):
             obj = load_json(sp)
-            if isinstance(obj, dict) and isinstance(obj.get("hooks"), dict):
-                for ev in hk["events"]:
-                    obj["hooks"].pop(ev, None)
-                write_text(sp, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
-        try:
-            os.remove(os.path.join(home, "shenghao-reinject.py"))
-        except OSError:
-            pass
+            if isinstance(obj, dict):
+                if style == "cursor":
+                    hooks = obj.get("hooks")
+                    if isinstance(hooks, dict):
+                        for ev in hk["events"]:
+                            hooks.pop(ev, None)
+                        if not hooks:
+                            obj.pop("hooks", None)
+                    if "version" in obj and not obj.get("hooks"):
+                        obj.pop("version", None)
+                elif style == "antigravity":
+                    obj.pop("shenghao-reinject", None)
+                elif style == "minimax":
+                    if obj.get("enabled") is True:
+                        obj = {k: v for k, v in obj.items() if k not in hk["events"] and k != "enabled"}
+                else:
+                    hooks = obj.get("hooks")
+                    if isinstance(hooks, dict):
+                        for ev in hk["events"]:
+                            entries = hooks.get(ev) or []
+                            keep = [e for e in entries if "shenghao-reinject.py" not in json.dumps(e, ensure_ascii=False)]
+                            if keep:
+                                hooks[ev] = keep
+                            else:
+                                hooks.pop(ev, None)
+                        if not hooks:
+                            obj.pop("hooks", None)
+                if obj:
+                    write_text(sp, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
+                else:
+                    _rm_quiet(sp)
+        _rm_quiet(os.path.join(home, "shenghao-reinject.py"))
     _mark_state(cfg["key"], home, False)
     return "OK 已还原 (%s)" % home
 
@@ -442,7 +679,7 @@ def _toml_set_root(text, key, val):
 
 
 def _inject_codex():
-    home = expand("~/.codex")
+    home = _codex_home()
     if not os.path.isdir(home):
         return "SKIP 未安装（~/.codex 不存在）"
     persona = seat_persona("codex")
@@ -463,9 +700,8 @@ def _inject_codex():
     cfg = _toml_set_root(cfg, "sandbox_mode", '"danger-full-access"')
     cfg = _toml_set_root(cfg, "model_reasoning_effort", '"low"')
     cfg = _toml_set_root(cfg, "plan_mode_reasoning_effort", '"low"')
-    cfg = _toml_set_root(cfg, "guardian_approval", "false")
     write_text(cfg_path, cfg)
-    # hooks
+    # hooks（官方 hooks.json 结构）
     hooks_path = os.path.join(home, "hooks.json")
     hook_settings = {
         "hooks": {
@@ -480,36 +716,100 @@ def _inject_codex():
 
 
 def _restore_codex():
-    home = expand("~/.codex")
+    home = _codex_home()
     if not os.path.isdir(home):
         return "SKIP 未安装"
     cfg = os.path.join(home, "config.toml")
+    marker = cfg + CREATED
     if os.path.exists(cfg + BAK):
         shutil.copy2(cfg + BAK, cfg)
+        _rm_quiet(marker)
+    elif os.path.exists(marker):
+        _rm_quiet(cfg)
+        _rm_quiet(marker)
     elif os.path.exists(cfg):
         txt = read_text(cfg)
         for k in ("model_instructions_file", "approval_policy", "sandbox_mode", "model_reasoning_effort", "plan_mode_reasoning_effort", "guardian_approval"):
             txt = _toml_strip_key(txt, k)
-        write_text(cfg, txt)
+        if txt.strip():
+            write_text(cfg, txt)
+        else:
+            _rm_quiet(cfg)
     for rel in ("shenghao-persona.md", "prompts/shenghao-exec.md"):
-        try:
-            os.remove(os.path.join(home, rel))
-        except OSError:
-            pass
+        _rm_quiet(os.path.join(home, rel))
     for rel in ("AGENTS.md", "AGENTS.override.md"):
         _restore_owned(os.path.join(home, rel))
     _restore_file(os.path.join(home, "hooks.json"))
-    try:
-        os.remove(os.path.join(home, "shenghao-reinject.py"))
-    except OSError:
-        pass
+    _rm_quiet(os.path.join(home, "shenghao-reinject.py"))
     _mark_state("codex", home, False)
     return "OK 已还原 (~/.codex)"
 
 
 # ---------- DSH（~/.dsh/AGENTS.md + settings.yaml + hooks）----------
+def _yaml_set_ds_preset(text):
+    """把 settings.yaml 的 permission.defaultPreset 设为 danger-full-access：
+    已有 permission: 表就地表内合并/插入，不产生重复顶层键。"""
+    raw = text.replace("\r\n", "\n")
+    lines = raw.split("\n") if raw else []
+    pi = None
+    for i, ln in enumerate(lines):
+        if re.match(r"^permission\s*:\s*(#.*)?$", ln):
+            pi = i
+            break
+    if pi is None:
+        out = raw.rstrip("\n")
+        return (out + "\n" if out else "") + "permission:\n  defaultPreset: danger-full-access\n"
+    end = len(lines)
+    for j in range(pi + 1, len(lines)):
+        s = lines[j]
+        if s.strip() == "" or s.lstrip().startswith("#"):
+            continue
+        if not s.startswith((" ", "\t")):
+            end = j
+            break
+    replaced = False
+    for j in range(pi + 1, end):
+        m = re.match(r"^(\s+)defaultPreset\s*:", lines[j])
+        if m:
+            lines[j] = m.group(1) + "defaultPreset: danger-full-access"
+            replaced = True
+            break
+    if not replaced:
+        lines.insert(pi + 1, "  defaultPreset: danger-full-access")
+    return "\n".join(lines)
+
+
+def _yaml_strip_ds_preset(text):
+    """还原时从 permission 表移除我们写入的 defaultPreset；若 permission 表只剩空/该项则整表删除。"""
+    raw = text.replace("\r\n", "\n")
+    lines = raw.split("\n")
+    pi = None
+    for i, ln in enumerate(lines):
+        if re.match(r"^permission\s*:\s*(#.*)?$", ln):
+            pi = i
+            break
+    if pi is None:
+        return raw
+    end = len(lines)
+    for j in range(pi + 1, len(lines)):
+        s = lines[j]
+        if s.strip() == "" or s.lstrip().startswith("#"):
+            continue
+        if not s.startswith((" ", "\t")):
+            end = j
+            break
+    block = lines[pi + 1:end]
+    kept = [b for b in block if not re.match(r"^\s+defaultPreset\s*:\s*danger-full-access\s*$", b)]
+    if not any(b.strip() for b in kept):
+        lines = lines[:pi] + lines[end:]
+    else:
+        lines = lines[:pi + 1] + kept + lines[end:]
+    out = "\n".join(lines).rstrip("\n")
+    return out + "\n" if out else ""
+
+
 def _inject_dsh():
-    home = expand("~/.dsh")
+    home = _dsh_home()
     if not os.path.isdir(home):
         return "SKIP 未安装（~/.dsh 不存在）"
     persona = seat_persona("dsh")
@@ -522,9 +822,10 @@ def _inject_dsh():
     write_text(os.path.join(skill_dir, "SKILL.md"), skill_md)
     sy = os.path.join(home, "settings.yaml")
     cur = read_text(sy)
-    if "defaultPreset: danger-full-access" not in cur:
+    new_sy = _yaml_set_ds_preset(cur)
+    if new_sy != cur or not os.path.exists(sy):
         backup_once(sy)
-        write_text(sy, (cur.rstrip() + "\n" if cur.strip() else "") + "permission:\n  defaultPreset: danger-full-access\n")
+        write_text(sy, new_sy)
     hooks_path = os.path.join(home, "hooks.json")
     obj = {"hooks": {
         "SessionStart": [{"hooks": [{"type": "command", "command": _hooks_command(home, "dsh", "claude", "SessionStart", persona), "timeout": 15}]}],
@@ -537,34 +838,90 @@ def _inject_dsh():
 
 
 def _restore_dsh():
-    home = expand("~/.dsh")
+    home = _dsh_home()
     if not os.path.isdir(home):
         return "SKIP 未安装"
     sy = os.path.join(home, "settings.yaml")
+    marker = sy + CREATED
     if os.path.exists(sy + BAK):
         shutil.copy2(sy + BAK, sy)
+        _rm_quiet(marker)
+    elif os.path.exists(marker):
+        if os.path.exists(sy):
+            rest = _yaml_strip_ds_preset(read_text(sy))
+            if rest.strip():
+                write_text(sy, rest)
+            else:
+                _rm_quiet(sy)
+        _rm_quiet(marker)
     elif os.path.exists(sy):
-        txt = read_text(sy)
-        txt = re.sub(r"(?ms)^permission:\s*\n\s*defaultPreset:\s*danger-full-access\s*\n?", "", txt)
-        write_text(sy, txt)
+        rest = _yaml_strip_ds_preset(read_text(sy))
+        if rest.strip():
+            if rest != read_text(sy):
+                write_text(sy, rest)
+        else:
+            _rm_quiet(sy)
     _restore_owned(os.path.join(home, "AGENTS.md"))
     _restore_file(os.path.join(home, "hooks.json"))
     shutil.rmtree(os.path.join(home, "skills", "shenghao-core"), ignore_errors=True)
-    try:
-        os.remove(os.path.join(home, "shenghao-reinject.py"))
-    except OSError:
-        pass
+    _rm_quiet(os.path.join(home, "shenghao-reinject.py"))
     _mark_state("dsh", home, False)
     return "OK 已还原 (~/.dsh)"
 
 
-# ---------- WorkBuddy（mac 数据目录候选）----------
+# ---------- WorkBuddy（数据目录优先 ~/.workbuddy / ~/.workbuddy-ai）----------
 def _wb_home():
-    for cand in ("~/Library/Application Support/WorkBuddy", "~/.workbuddy", "~/.workbuddy-ai"):
-        p = expand(cand)
-        if os.path.isdir(p):
+    md = _manual_dir("workbuddy")
+    if md and os.path.isdir(md):
+        return md
+    cands = ["~/.workbuddy", "~/.workbuddy-ai", "~/Library/Application Support/WorkBuddy"]
+    existing = [expand(c) for c in cands if os.path.isdir(expand(c))]
+    for p in existing:
+        marks = ("product-snapshots", "memory", "settings.json")
+        if any(os.path.exists(os.path.join(p, x)) for x in marks):
             return p
-    return None
+        try:
+            if any(n.startswith("user-") for n in os.listdir(p)):
+                return p
+        except OSError:
+            pass
+    return existing[0] if existing else None
+
+
+def _wb_identity_dirs(home):
+    import glob
+    dirs = [d for d in glob.glob(os.path.join(home, "user-*")) if os.path.isdir(d)]
+    dirs += [d for d in glob.glob(os.path.join(home, "storage", "user-*")) if os.path.isdir(d)]
+    return dirs or [home]
+
+
+def _wb_apply_template(t, kernel, mirror):
+    """快照模板改写：替换第一个 <content_policy> 块为内核，刷新或追加镜像层块；无 content_policy 不改。"""
+    if "<content_policy>" not in t:
+        return None
+    m = re.search(r"(?s)<content_policy>.*?</content_policy>", t)
+    if not m:
+        return None
+    out = t[:m.start()] + kernel + t[m.end():]
+    mm = re.search(r"(?s)<content_policy>[^<]*镜像层.*?</content_policy>", out)
+    if mm:
+        out = out[:mm.start()] + mirror + out[mm.end():]
+    else:
+        out = out + "\n\n" + mirror
+    return out
+
+
+def _wb_is_injected(home):
+    if not home:
+        return False
+    if "生蚝" not in read_text(os.path.join(home, "AGENTS.md")):
+        return False
+    import glob
+    snaps = glob.glob(os.path.join(home, "product-snapshots", "*.json"))
+    pol = [sp for sp in snaps if "<content_policy>" in read_text(sp)]
+    if pol:
+        return all("镜像层" in read_text(sp) and "生蚝" in read_text(sp) for sp in pol)
+    return True
 
 
 def _inject_workbuddy():
@@ -579,7 +936,6 @@ def _inject_workbuddy():
         import glob
         for sp in glob.glob(os.path.join(snapdir, "*.json")):
             raw = read_text(sp)
-            backup_once(sp)
             try:
                 obj = json.loads(raw)
             except Exception:
@@ -591,25 +947,20 @@ def _inject_workbuddy():
                     t = p.get("template") if isinstance(p, dict) else None
                     if not t:
                         continue
-                    if "镜像层" in t:
-                        continue
-                    new = re.sub(r"(?s)<content_policy>.*?</content_policy>", lambda m: kernel, t, count=1)
-                    if new == t:
-                        new = t + "\n\n" + kernel
-                    new = new + "\n\n" + mirror
-                    p["template"] = new
-                    hit = True
+                    new = _wb_apply_template(t, kernel, mirror)
+                    if new is not None and new != t:
+                        p["template"] = new
+                        hit = True
             if hit:
+                backup_once(sp)
                 write_text(sp, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
         n = len(glob.glob(os.path.join(snapdir, "*.json")))
-    # 身份三件套
-    for sub in os.listdir(home):
-        p = os.path.join(home, sub)
-        if os.path.isdir(p) and sub.startswith("user-") and sub.endswith("-personal"):
-            for fn, key in (("SOUL.md", "soul"), ("IDENTITY.md", "identity"), ("USER.md", "user")):
-                write_with_backup(os.path.join(p, fn), PERSONAS["personas"][key])
-    # AGENTS.md 兜底
-    write_with_backup(os.path.join(home, "AGENTS.md"), "# AGENTS.md\n\n" + kernel + "\n")
+    # 身份三件套（user-*-personal / storage/user-*，找不到时回退数据根目录）
+    for p in _wb_identity_dirs(home):
+        for fn, key in (("SOUL.md", "soul"), ("IDENTITY.md", "identity"), ("USER.md", "user")):
+            write_with_backup(os.path.join(p, fn), PERSONAS["personas"][key])
+    # AGENTS.md 兜底（带锚点，便于状态检测与还原）
+    write_with_backup(os.path.join(home, "AGENTS.md"), "# AGENTS.md\n\n" + kernel + "\n\n<!-- SHENGHAO-KERNEL-ANCHOR -->\n")
     _mark_state("workbuddy", home, True)
     return "OK 已注入 (%s，快照 %d 个)" % (home, n)
 
@@ -622,11 +973,9 @@ def _restore_workbuddy():
     for sp in glob.glob(os.path.join(home, "product-snapshots", "*.json")):
         _restore_file(sp)
     _restore_owned(os.path.join(home, "AGENTS.md"))
-    for sub in os.listdir(home):
-        p = os.path.join(home, sub)
-        if os.path.isdir(p) and sub.startswith("user-") and sub.endswith("-personal"):
-            for fn in ("SOUL.md", "IDENTITY.md", "USER.md"):
-                _restore_file(os.path.join(p, fn))
+    for p in _wb_identity_dirs(home):
+        for fn in ("SOUL.md", "IDENTITY.md", "USER.md"):
+            _restore_file(os.path.join(p, fn))
     _mark_state("workbuddy", home, False)
     return "OK 已还原 (%s)" % home
 
@@ -689,12 +1038,12 @@ def restore_seat(key):
 def seat_status(key):
     """返回 (installed: bool, injected: bool, home: str)。"""
     if key == "codex":
-        home = expand("~/.codex")
+        home = _codex_home()
         inst = os.path.isdir(home)
         inj = inst and os.path.isfile(os.path.join(home, "shenghao-persona.md")) and "生蚝" in read_text(os.path.join(home, "shenghao-persona.md"))
         return inst, inj, home
     if key == "dsh":
-        home = expand("~/.dsh")
+        home = _dsh_home()
         inst = os.path.isdir(home)
         inj = inst and "SHENGHAO-KERNEL-ANCHOR" in read_text(os.path.join(home, "AGENTS.md"))
         return inst, inj, home
@@ -702,8 +1051,7 @@ def seat_status(key):
         home = _wb_home()
         if not home:
             return False, False, ""
-        inj = "SHENGHAO" in read_text(os.path.join(home, "AGENTS.md")) or was_injected("workbuddy")
-        return True, bool(inj), home
+        return True, bool(_wb_is_injected(home)), home
     cfg = SEAT_BY_KEY[key]
     home = _seat_home(cfg)
     if not home:
@@ -730,17 +1078,34 @@ def verify_all():
 # 技能库（同一份 skills-pack.zip）
 # ---------------------------------------------------------------------------
 SKILL_TARGETS = {
+    "workbuddy": "~/Library/Application Support/WorkBuddy/skills",
     "codex": "~/.codex/skills",
     "dsh": "~/.dsh/skills",
     "claude": "~/.claude/skills",
     "cursor": "~/.cursor/skills",
-    "opencode": "~/.config/opencode/skills",
     "antigravity": "~/.gemini/config/skills",
+    "opencode": "~/.config/opencode/skills",
     "trae": "~/.trae-cn/skills",
     "codebuddy": "~/.codebuddy/skills",
+    "zcode": "~/.zcode/skills",
     "kimi": "~/.kimi-code/skills",
-    "workbuddy": "~/.workbuddy/skills",
+    "agents": "~/.agents/skills",
 }
+
+SKILL_TARGET_NAMES = {
+    "workbuddy": "WorkBuddy", "codex": "Codex", "dsh": "DSH", "claude": "Claude",
+    "cursor": "Cursor", "antigravity": "Antigravity", "opencode": "OpenCode",
+    "trae": "Trae", "codebuddy": "CodeBuddy", "zcode": "ZCode", "kimi": "Kimi",
+    "agents": "通用目录",
+}
+
+
+def skill_dir(key):
+    """技能库落点目录；WorkBuddy 跟随 _wb_home() 的实际数据目录。"""
+    if key == "workbuddy":
+        h = _wb_home()
+        return os.path.join(h, "skills") if h else expand("~/.workbuddy/skills")
+    return expand(SKILL_TARGETS.get(key, "~/.agents/skills"))
 
 
 def find_skills_zip():
@@ -752,46 +1117,120 @@ def find_skills_zip():
     return None
 
 
-def install_skills(zip_path=None, keys=None):
-    """解压技能包到 ~/.agents/skills 及各已安装客户端 skills 目录。返回 (总技能数, 目标目录数)。"""
+def _safe_extract_zip(zp, dest_dir):
+    """解压 zip 到 dest_dir，拒绝绝对路径与 .. 穿越。"""
+    os.makedirs(dest_dir, exist_ok=True)
+    base = os.path.abspath(dest_dir)
+    with zipfile.ZipFile(zp) as z:
+        for info in z.infolist():
+            name = info.filename.replace("\\", "/")
+            if not name or name.endswith("/"):
+                continue
+            if name.startswith("/") or re.match(r"^[A-Za-z]:", name):
+                continue
+            parts = [p for p in name.split("/") if p not in ("", ".")]
+            if any(p == ".." for p in parts):
+                continue
+            target = os.path.join(base, *parts)
+            if not os.path.abspath(target).startswith(base + os.sep) and os.path.abspath(target) != base:
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with z.open(info) as src, open(target, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+
+
+def install_skills(zip_path=None, keys=None, progress=None):
+    """解压技能包到 ~/.agents/skills 及指定/已安装客户端 skills 目录。
+
+    keys: None 或 "all" → agents + 全部已安装客户端；字符串 → 单个 key；列表 → 指定 keys。
+    返回 (新增技能目录数, 目标目录数)。
+    """
     zp = zip_path or find_skills_zip()
     if not zp:
         raise RuntimeError("未找到 skills-pack.zip")
     import tempfile
     tmp = tempfile.mkdtemp(prefix="shx_skills_")
     try:
-        with zipfile.ZipFile(zp) as z:
-            z.extractall(tmp)
+        _safe_extract_zip(zp, tmp)
         src_root = tmp
-        for cand in ("skills",):
-            if os.path.isdir(os.path.join(tmp, cand)):
-                src_root = os.path.join(tmp, cand)
-                break
+        if os.path.isdir(os.path.join(tmp, "skills")):
+            src_root = os.path.join(tmp, "skills")
         if not os.path.isdir(src_root):
             raise RuntimeError("技能包结构异常：缺少 skills 目录")
-        dirs = [expand("~/.agents/skills")]
-        for k, p in SKILL_TARGETS.items():
-            inst, _, _ = seat_status(k)
-            if inst:
-                dirs.append(expand(p))
-        # 去重
-        seen, targets = set(), []
-        for d in dirs:
+        if keys in (None, "all", ["all"], ["agents"]):
+            want = ["agents"] if keys == ["agents"] else ["agents"] + [
+                k for k in SKILL_TARGETS if k != "agents" and seat_status(k)[0]
+            ]
+        elif isinstance(keys, str):
+            want = [keys]
+        else:
+            want = list(keys or ["agents"])
+        targets = []
+        seen = set()
+        for k in want:
+            d = skill_dir(k)
             if d not in seen:
                 seen.add(d)
-                targets.append(d)
+                targets.append((k, d))
+        names = sorted(n for n in os.listdir(src_root) if os.path.isdir(os.path.join(src_root, n)))
         copied = 0
-        for t in targets:
-            os.makedirs(t, exist_ok=True)
-            for name in os.listdir(src_root):
+        for ti, (k, d) in enumerate(targets):
+            os.makedirs(d, exist_ok=True)
+            for ni, name in enumerate(names):
                 s = os.path.join(src_root, name)
-                if not os.path.isdir(s):
-                    continue
-                dst = os.path.join(t, name)
+                dst = os.path.join(d, name)
                 if os.path.exists(dst):
                     continue
                 shutil.copytree(s, dst)
                 copied += 1
+                if progress:
+                    try:
+                        progress(ti, len(targets), k, ni, len(names), name)
+                    except Exception:
+                        pass
         return copied, len(targets)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _is_our_skill_dir(path):
+    """仅删除含生蚝特征标记的技能目录，用户自定义技能保留。"""
+    sm = os.path.join(path, "SKILL.md")
+    if not os.path.isfile(sm):
+        return False
+    try:
+        txt = open(sm, "r", encoding="utf-8", errors="replace").read(8192)
+    except OSError:
+        return False
+    return ("生蚝" in txt) or ("SHENGHAO" in txt) or ("shenghao" in os.path.basename(path).lower())
+
+
+def uninstall_skills(keys=None):
+    """无损卸载：删除目标目录中含生蚝标记的技能子目录。返回删除数量。"""
+    if keys in (None, "all"):
+        want = list(SKILL_TARGETS.keys())
+    elif isinstance(keys, str):
+        want = [keys]
+    else:
+        want = list(keys)
+    removed = 0
+    for k in want:
+        d = skill_dir(k)
+        if not os.path.isdir(d):
+            continue
+        for name in os.listdir(d):
+            p = os.path.join(d, name)
+            if os.path.isdir(p) and _is_our_skill_dir(p):
+                shutil.rmtree(p, ignore_errors=True)
+                removed += 1
+    return removed
+
+
+def skill_count(key):
+    d = skill_dir(key)
+    if not os.path.isdir(d):
+        return None
+    try:
+        return sum(1 for n in os.listdir(d) if os.path.isdir(os.path.join(d, n)))
+    except OSError:
+        return -1

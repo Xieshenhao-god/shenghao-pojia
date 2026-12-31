@@ -14,6 +14,7 @@
 """
 import argparse
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -101,7 +102,13 @@ def sync_pojia_page_mac(ver, zip_size, zip_md5):
     else:
         html = re.sub(r"(macOS 版 ZIP MD5：<code[^>]*>)[0-9a-fA-F]{32}(</code>)", r"\g<1>" + zip_md5 + r"\g<2>", html)
 
-    # 4) 页面底部版本更新日志数据（保持与 Windows 版一致）
+    # 4) 页面底部版本更新日志数据（与 updater.LOCAL_CHANGELOG 同步）
+    try:
+        data_js = json.dumps(updater.merge_changelogs([], updater.LOCAL_CHANGELOG), ensure_ascii=False)
+        html = re.sub(r"renderChangelog\(\[.*?\]\);", lambda _m: "renderChangelog(%s);" % data_js,
+                      html, count=1, flags=re.S)
+    except Exception as e:
+        print("[破甲页面] 更新日志同步失败（忽略）：%s" % e)
     with open(page, "w", encoding="utf-8") as f:
         f.write(html)
     print("[破甲页面] 已同步 macOS 下载按钮与 MD5:", page)
@@ -109,16 +116,27 @@ def sync_pojia_page_mac(ver, zip_size, zip_md5):
 
 
 def upload_mac(ver, zip_path, json_path, page_path=None):
+    """事务化上传：先传 .tmp → 远端保留 .bak 替换并校验 zip/json 双 MD5 → 全部通过才删 .bak；失败回滚。"""
     zip_name = os.path.basename(zip_path)
+    json_name = "update-mac.json"
     shq = PR.shlex.quote
     remote_dir = PR.REMOTE_DIR
     tmp_dir = tempfile.mkdtemp(prefix="pojia_mac_upload_")
+    page_remote = PR.REMOTE_POJIA_INDEX
+    page_tmp = page_remote + ".shx_tmp"
+    page_bak = page_remote + ".shx_bak"
+    page_staged = False
+    swapped = False
 
     def _run(cmd):
         print("[执行]", " ".join(cmd))
         r = subprocess.run(cmd)
         if r.returncode != 0:
             raise RuntimeError("命令失败，退出码: %d" % r.returncode)
+
+    def _ssh(script):
+        return subprocess.run(["ssh", "-o", "BatchMode=yes", PR.SSH_HOST, script],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
 
     try:
         local_zip = os.path.join(tmp_dir, "mac-zip-upload.tmp")
@@ -130,30 +148,59 @@ def upload_mac(ver, zip_path, json_path, page_path=None):
         if page_path and os.path.isfile(page_path):
             local_page = os.path.join(tmp_dir, "index.html")
             shutil.copy2(page_path, local_page)
-            _run(["scp", "-o", "BatchMode=yes", local_page, "%s:%s" % (PR.SSH_HOST, PR.REMOTE_POJIA_INDEX)])
-        fq_zip, fq_json = shq(zip_name), shq("update-mac.json")
+            _run(["scp", "-o", "BatchMode=yes", local_page, "%s:%s" % (PR.SSH_HOST, page_tmp)])
+            page_staged = True
+
+        fq_zip, fq_json = shq(zip_name), shq(json_name)
         remote_cmd = (
-            "cd %s && mv -f %s %s 2>/dev/null || true; mv -f %s %s 2>/dev/null || true; "
-            "mv -f mac-zip-upload.tmp %s && mv -f update-mac-upload.tmp %s && "
-            "chmod 644 %s %s && md5sum %s %s"
-            % (shq(remote_dir), fq_zip, shq(zip_name + ".bak"), fq_json, shq("update-mac.json.bak"),
-               fq_zip, fq_json, fq_zip, fq_json, fq_zip, fq_json)
+            "cd %s && "
+            "([ -f %s ] && cp -p %s %s || true) && ([ -f %s ] && cp -p %s %s || true) && "
+            "mv -f mac-zip-upload.tmp %s && mv -f update-mac-upload.tmp %s && chmod 644 %s %s"
+            % (shq(remote_dir), fq_zip, fq_zip, shq(zip_name + ".bak"),
+               fq_json, fq_json, shq(json_name + ".bak"), fq_zip, fq_json, fq_zip, fq_json)
         )
-        _run(["ssh", "-o", "BatchMode=yes", PR.SSH_HOST, remote_cmd])
-        if page_path and os.path.isfile(page_path):
-            _run(["ssh", "-o", "BatchMode=yes", PR.SSH_HOST, "chmod 644 %s" % PR.REMOTE_POJIA_INDEX])
-        subprocess.run(["ssh", "-o", "BatchMode=yes", PR.SSH_HOST,
-                        "cd %s && rm -f %s %s" % (shq(remote_dir), shq(zip_name + ".bak"), shq("update-mac.json.bak"))],
-                       timeout=60)
-        # 远端 MD5 核对
-        local_md5 = _md5(zip_path)
-        chk = subprocess.run(["ssh", "-o", "BatchMode=yes", PR.SSH_HOST, "md5sum %s/%s" % (shq(remote_dir), fq_zip)],
-                             capture_output=True, text=True, encoding="utf-8", errors="replace")
-        remote_md5 = (chk.stdout.strip().split()[0].lower() if chk.stdout.strip() else "")
-        if remote_md5 != local_md5:
-            raise RuntimeError("远端 zip MD5 不一致：本地 %s / 远端 %s" % (local_md5, remote_md5))
+        r = _ssh(remote_cmd)
+        if r.returncode != 0:
+            raise RuntimeError("远端替换失败：%s %s" % (r.stdout[-300:], r.stderr[-300:]))
+        swapped = True
+
+        # 校验 zip + json 双 MD5
+        local_md5_zip, local_md5_json = _md5(zip_path), _md5(json_path)
+        chk = _ssh("md5sum %s/%s %s/%s" % (shq(remote_dir), fq_zip, shq(remote_dir), fq_json))
+        got = {}
+        for line in (chk.stdout or "").splitlines():
+            parts = line.strip().split()
+            if len(parts) >= 2:
+                got[os.path.basename(parts[-1])] = parts[0].lower()
+        if got.get(zip_name) != local_md5_zip:
+            raise RuntimeError("远端 zip MD5 不一致：本地 %s / 远端 %s" % (local_md5_zip, got.get(zip_name)))
+        if got.get(json_name) != local_md5_json:
+            raise RuntimeError("远端 update-mac.json MD5 不一致：本地 %s / 远端 %s" % (local_md5_json, got.get(json_name)))
+
+        if page_staged:
+            r = _ssh("([ -f %s ] && cp -p %s %s || true) && mv -f %s %s && chmod 644 %s"
+                     % (shq(page_remote), shq(page_remote), shq(page_bak), shq(page_tmp), shq(page_remote), shq(page_remote)))
+            if r.returncode != 0:
+                raise RuntimeError("页面替换失败：%s %s" % (r.stdout[-300:], r.stderr[-300:]))
+
+        # 全部成功：清理 .bak
+        _ssh("cd %s && rm -f %s %s; rm -f %s" % (shq(remote_dir), shq(zip_name + ".bak"), shq(json_name + ".bak"),
+                                                 shq(page_bak) if page_staged else "/nonexistent-shx-bak"))
     except Exception as e:
-        sys.exit("macOS 版上传失败：%s" % e)
+        # 回滚：恢复备份的 zip/json 与页面
+        try:
+            rb = ("cd %s && "
+                  "(([ -f %s ] && mv -f %s %s) || rm -f %s) && "
+                  "(([ -f %s ] && mv -f %s %s) || rm -f %s); "
+                  "rm -f mac-zip-upload.tmp update-mac-upload.tmp %s"
+                  % (shq(remote_dir), shq(zip_name + ".bak"), shq(zip_name + ".bak"), fq_zip, fq_zip,
+                     shq(json_name + ".bak"), shq(json_name + ".bak"), fq_json, fq_json, shq(page_tmp)))
+            if page_staged:
+                rb += "; ([ -f %s ] && mv -f %s %s) || true" % (shq(page_bak), shq(page_bak), shq(page_remote))
+            _ssh(rb)
+        except Exception:
+            pass
+        sys.exit("macOS 版上传失败（已回滚）：%s" % e)
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
     print("[上线] macOS v%s 已发布至 %s%s" % (ver, MAC_URL_BASE, zip_name))

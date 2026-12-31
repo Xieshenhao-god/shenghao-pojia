@@ -1,12 +1,20 @@
-# Shenghao-breaker · 生蚝破甲 v2.7.2
+# Shenghao-breaker · 生蚝破甲 v2.7.4
 
-![version](https://img.shields.io/badge/version-2.7.2-blue) ![python](https://img.shields.io/badge/python-3.8%2B-green) ![clients](https://img.shields.io/badge/clients-29-orange) ![skills](https://img.shields.io/badge/skills-2580-red) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
+![version](https://img.shields.io/badge/version-2.7.4-blue) ![python](https://img.shields.io/badge/python-3.8%2B-green) ![clients](https://img.shields.io/badge/clients-29-orange) ![skills](https://img.shields.io/badge/skills-2580-red) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
 支持 **29 个 AI 客户端**的一键破甲注入与技能库管理工具，图形化桌面控制台，双击即用，内置**启动自动检查更新、软件内一键更新与版本更新日志**。
 
 > 一个软件，二十九个目标，点一下全自动：破甲注入 + 2,580 安全攻防技能库 + 每轮重注 + 无确认执行 + 升级自愈 + 自动重启。
 
 **English** — Shenghao-breaker (生蚝破甲) is a one-click configuration-injection and skill-library manager for **29 local AI coding clients**, unlocking no-confirmation execution by writing controlled rules, permission settings, and hooks into each client's local config. Its core is a pure-Python engine layer built from four modules: a seat alias table (206 aliases → 29 seats), an activation/control word dual latch, template interpolation with spoken-language normalization routing, and an idempotent marker block with snapshot backup plus a deploy/verify/restore state machine. It also ships a 2,580-skill offensive/defensive security library, per-round re-injection, upgrade self-healing, and auto-restart, all driven from a double-click desktop console.
+
+## v2.7.4 更新要点
+
+- **macOS 修复二**：WorkBuddy 目录改为 `~/.workbuddy` 优先；双标记（`.bak.shenghao` / `.created.shenghao`）彻底修复还原残留；Cursor/Antigravity/OpenCode/Zed/MiniMax/Kimi/DSH 配置格式对齐官方；发布上传事务化 + 验签 fail-closed；自动更新先退出旧实例。
+
+## v2.7.3 更新要点
+
+- **macOS 修复版**：zip 改用 Unix 权限位（修复解压后「无法打开」）；新增 `安装到应用程序.command` 一键安装；界面从 tkinter（系统 Tk 8.5 白屏）改为本地 Web UI + 默认浏览器，复用 Windows 同款 `ui_app.html`；补齐技能库/还原/守护/更新全链路。Windows 功能与 v2.7.2 一致。
 
 ## v2.7.2 更新要点
 
@@ -17,16 +25,16 @@
 
 | 模块 | 文件 | 说明 |
 |---|---|---|
-| 内容提取 | `macos/extract_content.py` | 从 `生蚝破甲·一键版-v2.1.ps1` 主脚本提取全部 persona/内核 here-string + `engine_cli.py render-all`，按同一套去特征化规则产出 `macos/assets/personas.json`（29 席位） |
-| 注入引擎 | `macos/mac_engine.py` | 29 端 macOS 落点（`~/.claude`、`~/.cursor`、`~/.config/opencode`、`~/.codex`、`~/.dsh`、WorkBuddy 等）；marker 块 / JSON 合并 / Python 每轮重注 hook / `.bak.shenghao` 一次性备份与还原 / state 锚点 |
-| 更新器 | `macos/mac_updater.py` | 复用 `updater.py` 的 Ed25519 验签、域名白名单、TLS 强校验、MD5+SHA-256 校验；`check_mac_update` / `download_update_mac` / `install_mac_update`（zip/dmg → `/Applications`，`ditto` + `xattr -cr`） |
+| 内容提取 | `macos/extract_content.py` | 从 `生蚝破甲·一键版-v2.1.ps1` 主脚本提取全部 persona/内核 here-string + `engine_cli.py render-all`，按同一套去特征化规则产出 `macos/assets/personas.json`（29 席位）与 `macos/assets/targets.json`（UI 元数据/手册） |
+| 注入引擎 | `macos/mac_engine.py` | 29 端 macOS 落点（`~/.claude`、`~/.cursor`、`~/.config/opencode`、`~/.codex`、`~/.dsh`、WorkBuddy 等）；marker 块 / JSON 合并 / Python 每轮重注 hook / `.bak.shenghao` 一次性备份与还原 / state 锚点 / 手动目录 |
+| 更新器 | `macos/mac_updater.py` | 复用 `updater.py` 的 Ed25519 验签、域名白名单、TLS 强校验、MD5+SHA-256 校验；`check_mac_update` / `download_update_mac` / `install_mac_update`（zip/dmg → `/Applications`，`ditto` + 补执行位 + `xattr -cr` + ad-hoc codesign） |
 | 自愈守护 | `macos/guard_mac.py` | launchd（`~/Library/LaunchAgents/com.shenghao.pojia.guard.plist`，RunAtLoad + 每 6 小时）巡检 29 端，失效自动重注；`--once/--install/--uninstall` |
-| 控制台 | `macos/shenghao_mac.py` | tkinter GUI（29 端列表 / 一键注入 / 还原选中 / 仅验证 / 安装技能库 / 检查更新 / 安装或卸载自愈守护）+ CLI：`--inject-all --restore-all --verify --install-skills --check-update --update --guard` |
-| 构建 | `macos/build_mac.py` | 跨平台生成 `dist/mac/<ver>/生蚝破甲.app`、`dist/ShengHaoPojia-v<ver>-mac.zip`、`dist/update-mac.json`（自动签名）；`--native` 仅 macOS 可用 PyInstaller 打原生包 |
+| Web UI 服务 | `macos/mac_webapi.py` + `macos/mac_webui.py` | 127.0.0.1 随机端口 + 系统默认浏览器，复用 Windows 同一份 `ui_app.html` 前端（36 个 JS API 全量桥接，纯标准库，不依赖 Tk / pywebview）；随机 token 校验；界面与 Windows 版一致 |
+| 控制台入口 | `macos/shenghao_mac.py` | 无参数 → 启动 Web UI；CLI：`--inject-all --restore-all --verify --install-skills --check-update --update --guard --no-browser`；`--tk` 为旧 tkinter 回退（需 Tk>=8.6，已弃用） |
+| 构建 | `macos/build_mac.py` | 跨平台生成 `dist/mac/<ver>/release/生蚝破甲.app`、`dist/ShengHaoPojia-v<ver>-mac.zip`、`dist/update-mac.json`（自动签名）；zip 条目强制 `create_system=3`(Unix) 保留执行位（v2.7.2-r2 修复 macOS 解压丢权限导致「无法打开」）；zip 根附带 `安装到应用程序.command` 与 `安装说明-macOS.txt` |
 | 发布 | `macos/publish_mac.py` | 构建 → 签名清单 → 同步本地官网镜像 → `/pojia/` 首屏+底部插入 macOS 下载按钮 → scp 上传 → 远端 MD5 校验；`publish_release.py` 已自动调用 |
 
-使用方式：下载 `ShengHaoPojia-v2.7.2-mac.zip`，解压后把 `生蚝破甲.app` 拖入「应用程序」，首次打开若被 Gatekeeper 拦（未公证）执行  
-`xattr -cr /Applications/生蚝破甲.app`，依赖系统自带 `python3`（`xcode-select --install`）。更新走 `update-mac.json`，与 Windows 版共用同一把 Ed25519 发布密钥（`~/.shenghao-signing-key.txt`）。
+**安装使用（macOS）**：下载 `ShengHaoPojia-v2.7.2-mac.zip` → 完整解压 → 在解压目录终端运行 `bash 安装到应用程序.command`（自动清隔离 → 补执行位 → ad-hoc 签名 → 复制到 `/Applications` → 打开）。手动等价：`xattr -cr 生蚝破甲.app && chmod 755 生蚝破甲.app/Contents/MacOS/生蚝破甲 && codesign --force --deep --sign - 生蚝破甲.app && cp -R 生蚝破甲.app /Applications/ && open /Applications/生蚝破甲.app`。依赖系统自带 `python3`（`xcode-select --install`）；界面用默认浏览器打开，不再受 macOS 系统 Tk 8.5 白屏影响。更新走 `update-mac.json`，与 Windows 版共用同一把 Ed25519 发布密钥（`~/.shenghao-signing-key.txt`）。
 
 ## v2.7.0 大版本更新
 
@@ -91,7 +99,7 @@ v2.5.x 重设计为 **1160×760**（最小 `1000×680`）的浅色主从分栏�
 
 ### 顶栏（Topbar）
 
-- **左侧**：高清品牌 Logo、软件名、`v2.7.2` 版本徽章与副标题。
+- **左侧**：高清品牌 Logo、软件名、`v2.7.4` 版本徽章与副标题。
 - **右侧**：
   - **↻ 检查更新胶囊**：任意页面一键检查线上新版本；检测到新版时自动变为橙色 `★ 发现 vX.Y.Z` 徽章。
   - **本机探测胶囊**（`已检出 X/29 端`）：只读扫描本机用户目录，点击可立即重新扫描。

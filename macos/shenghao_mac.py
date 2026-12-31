@@ -11,7 +11,8 @@ CLI：
     python3 shenghao_mac.py --inject-all | --restore-all | --verify
     python3 shenghao_mac.py --install-skills | --check-update | --update
     python3 shenghao_mac.py --guard
-无参数：启动 tkinter 图形界面。
+无参数：启动本地 Web UI（系统默认浏览器打开与 Windows 版同一份 ui_app.html 前端）。
+--tk  ：回退旧 tkinter 界面（仅现代 Tk >= 8.6 可用；Apple 自带 Tk 8.5 在 macOS 12+ 会白屏，已弃用）。
 """
 import argparse
 import os
@@ -101,10 +102,18 @@ def cmd_update(log=print):
 # GUI
 # ---------------------------------------------------------------------------
 def run_gui(no_update_check=False):
+    """默认界面：本地 HTTP + 系统浏览器，复用 Windows 同款 ui_app.html（纯标准库，不依赖 Tk）。"""
+    import mac_webui
+    return mac_webui.run_web_ui(no_update_check=no_update_check)
+
+
+def run_tk_gui(no_update_check=False):
+    """旧 tkinter 界面（仅 --tk 使用）。Apple 自带 Tk 8.5 白屏，已弃用。"""
     import tkinter as tk
     from tkinter import messagebox, scrolledtext, ttk
-    if not getattr(sys, "frozen", False) and sys.platform == "darwin":
-        pass
+    if float(tk.TkVersion) < 8.6:
+        raise SystemExit("当前 Python 的 Tk 版本为 %s（macOS 系统自带 Tk 8.5 在 macOS 12+ 会白屏），"
+                         "请直接不带 --tk 启动 Web UI。" % tk.TkVersion)
     root = tk.Tk()
     root.title("生蚝破甲 macOS v%s" % APP_VERSION)
     root.geometry("980x680")
@@ -230,7 +239,7 @@ def run_gui(no_update_check=False):
         run_bg(lambda: (log("[技能库] 安装技能包..."), cmd_install_skills(log=log)), "安装技能库")
 
     def on_check_update():
-        def fn():
+        def worker():
             r = U.check_mac_update()
             if r["error"]:
                 log("[更新] 检查失败：%s" % r["error"])
@@ -240,15 +249,21 @@ def run_gui(no_update_check=False):
                 log("[更新] 已是最新版本")
                 return
             log("[更新] 发现新版本 v%s（%s）" % (r["latest"], r["notes"]))
-            if messagebox.askyesno("发现更新", "线上新版本 v%s\n是否现在下载并更新？" % r["latest"]):
-                path, err = U.download_update_mac(r["url"], progress_cb=lambda d, t: log("[更新] 已下载 %d / %d 字节" % (d, t)),
-                                                  expected_md5=r["md5"], expected_sha256=r["sha256"])
-                if err:
-                    log("[更新] 下载失败：%s" % err)
+            # 主线程弹窗（Tk 非线程安全，禁止在 worker 线程直接调 messagebox）
+            def ask():
+                if not messagebox.askyesno("发现更新", "线上新版本 v%s\n是否现在下载并更新？" % r["latest"]):
                     return
-                ok, msg = U.install_mac_update(path, log=log)
-                log(("[OK] " if ok else "[BAD] ") + msg)
-        run_bg(fn, "检查更新")
+                def dl():
+                    path, err = U.download_update_mac(r["url"], progress_cb=lambda d, t: log("[更新] 已下载 %d / %d 字节" % (d, t)),
+                                                      expected_md5=r["md5"], expected_sha256=r["sha256"])
+                    if err:
+                        log("[更新] 下载失败：%s" % err)
+                        return
+                    ok, msg = U.install_mac_update(path, log=log)
+                    log(("[OK] " if ok else "[BAD] ") + msg)
+                run_bg(dl, "下载并安装更新")
+            root.after(0, ask)
+        run_bg(worker, "检查更新")
 
     def on_guard_install():
         def fn():
@@ -300,6 +315,9 @@ def main():
     ap.add_argument("--update", action="store_true")
     ap.add_argument("--guard", action="store_true")
     ap.add_argument("--no-update-check", action="store_true")
+    ap.add_argument("--web", action="store_true", help="启动本地 Web UI（默认）")
+    ap.add_argument("--tk", action="store_true", help="回退旧 tkinter 界面（需要 Tk >= 8.6）")
+    ap.add_argument("--no-browser", action="store_true", help="Web UI 不自动打开浏览器（仅打印地址）")
     args = ap.parse_args()
     if args.guard:
         G.guard_pass(verbose=True)
@@ -322,6 +340,12 @@ def main():
         return 0 if not r["error"] else 1
     if args.update:
         return 0 if cmd_update(log=print) else 1
+    if args.tk:
+        run_tk_gui(no_update_check=args.no_update_check)
+        return 0
+    if args.no_browser:
+        import mac_webui
+        return mac_webui.run_web_ui(no_update_check=args.no_update_check, open_browser=False)
     run_gui(no_update_check=args.no_update_check)
     return 0
 

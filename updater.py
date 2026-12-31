@@ -183,7 +183,7 @@ def verify_manifest_signature(info, pubkey_b64=None):
     return "invalid", "清单 Ed25519 签名校验失败（清单被篡改或私钥不匹配）"
 
 
-APP_VERSION = "2.7.2"
+APP_VERSION = "2.7.4"
 APP_TITLE = "生蚝破甲"
 
 UPDATE_URL = "https://shenhaox.com/downloads/update.json"
@@ -217,9 +217,34 @@ _CHUNK_SIZE = 128 * 1024
 # 内置版本更新日志（离线可读，检查更新后与云端 update.json 的 changelog 自动合并）
 LOCAL_CHANGELOG = [
     {
-        "version": "2.7.2",
+        "version": "2.7.4",
         "date": "2027-01-01",
         "tag": "最新",
+        "title": "生蚝破甲 v2.7.4 · macOS 修复二：WorkBuddy 目录 / 还原残留 / 各端配置格式 / 发布事务化",
+        "changes": [
+            "macOS 修复（P0）：WorkBuddy 数据目录优先 ~/.workbuddy / ~/.workbuddy-ai（不再写进空的 Library 目录），身份三件套兼容 user-* / storage/user-*，快照内核与镜像层随版本刷新；WorkBuddy 状态改为真实内容检测，被覆盖可被守护自愈。",
+            "macOS 还原修复（P0）：新增 .created.shenghao 标记与注入前一次性备份，还原后 Claude/Muse/Codex/DSH/WorkBuddy 等不再残留权限、hooks 或身份文件；用户原有 settings.json / opencode.json / config.toml / settings.yaml 逐字节还原。",
+            "macOS 各端格式修正：Cursor hooks 加 version:1；Antigravity hooks 改为命名入口+PreInvocation 且规则带 trigger: always_on，不再覆盖 Gemini 的 GEMINI.md；OpenCode permission 改为工具键对象；Zed 落点改 ~/.config/zed；MiniMax 写 config.yaml + hooks.json；Kimi 写 ~/.kimi-code/config.toml；DSH settings.yaml 就地合并 permission；Copilot 权限枚举修正。",
+            "发布链路加固：update.json / update-mac.json 写出前验签自检 fail-closed；macOS 包上传事务化（保留 .bak → zip+json 双 MD5 校验 → 成功才清理，失败回滚）；官网页面最后上线并同步最新更新日志；macOS 自动更新先退出旧实例再替换，清理临时目录与 DMG 挂载。",
+            "macOS 界面与安装（承接 2.7.3）：zip 条目 Unix 权限位 + 安装到应用程序.command 一键安装；界面为本地 Web UI + 默认浏览器，复用 Windows 同款 ui_app.html，不再受系统 Tk 8.5 白屏影响。",
+        ],
+    },
+    {
+        "version": "2.7.3",
+        "date": "2027-01-01",
+        "tag": "历史",
+        "title": "生蚝破甲 v2.7.3 · macOS 修复：解压丢执行位 / Tk 白屏 / 全新 Web UI",
+        "changes": [
+            "macOS 修复（P0）：zip 条目强制 Unix(create_system=3) 保留可执行位，解决 macOS 解压后启动器无 x 权限导致的「应用程序无法打开」；zip 根新增「安装到应用程序.command」与「安装说明-macOS.txt」，一键完成清隔离 → 补执行位 → ad-hoc 签名 → 复制到 /Applications → 打开。",
+            "macOS 界面重做（P0）：不再依赖系统 Tk 8.5（macOS 12+ 白屏），改为本地 127.0.0.1 随机端口 HTTP + 系统默认浏览器，复用 Windows 同款 ui_app.html 前端并完整桥接 36 个 JS API（随机 token 校验；启动器优先现代 Python；日志写入 ~/Library/Logs/ShengHaoPojia）。",
+            "macOS 功能补齐：一键全破/单端注入、还原（.bak.shenghao 优先）、只读体检、技能库安装与无损卸载、手动目录、量化基线、launchd 自愈开关、检查更新与自动替换安装；每轮重注 hook 改用解释器绝对路径。",
+            "Windows 版功能与 v2.7.2 一致：更新链路 Ed25519 验签 + MD5/SHA-256 校验 + TLS 强校验、29 端守护 v4、-DryRun 全局只读门、备份还原与去特征化收口。",
+        ],
+    },
+    {
+        "version": "2.7.2",
+        "date": "2027-01-01",
+        "tag": "历史",
         "title": "生蚝破甲 v2.7.2 · 更新链路签名安全加固 + 守护 29 端 + 全链路可靠性修复",
         "changes": [
             "更新链路安全加固（P0-1）：移除全部「证书校验失败降级为不验证」路径（TLS 强制校验证书，优先 certifi）；下载地址强制 https + shenhaox.com 域名白名单；安装包哈希必填且 MD5/SHA-256 双校验；update.json 新增 sha256 系列字段并支持 Ed25519 清单签名验签（内置公钥，验签失败/有公钥却无签名一律拒绝）；新增安装包 Authenticode 校验策略与工具 sign_manifest.py。",

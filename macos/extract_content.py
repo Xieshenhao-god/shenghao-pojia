@@ -11,6 +11,7 @@
   3. 调用 `engine_cli.py render-all` 渲染 29 席位引擎内核并同样 scrub
   4. 产出 `macos/assets/personas.json`（macOS 客户端打包时随 app 内置）
 """
+import ast
 import json
 import os
 import re
@@ -173,7 +174,7 @@ def extract_per_target_snippets(src):
     end = re.search(r"\n\}\s*\n", seg)
     seg = seg[:end.start()] if end else seg
     out = {}
-    for m in re.finditer(r"(?ms)^\s*'([A-Za-z0-9_]+)'\s*=\s*@\"\n(.*?)\n\"@", seg):
+    for m in re.finditer(r"(?ms)^\s*'([A-Za-z0-9_-]+)'\s*=\s*@\"\n(.*?)\n\"@", seg):
         out[m.group(1)] = m.group(2)
     return out
 
@@ -186,17 +187,138 @@ def extract_tier_block(src):
 
 
 def render_engine_all(scrub_fn):
-    tmp = os.path.join(tempfile.gettempdir(), "shenghao_engine_extract.json")
+    fd, tmp = tempfile.mkstemp(prefix="shenghao_engine_extract_", suffix=".json")
+    os.close(fd)
     try:
         subprocess.run([sys.executable, os.path.join(ROOT, "engine_cli.py"), "render-all", "--out", tmp],
                        cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        data = json.load(open(tmp, encoding="utf-8"))
+        with open(tmp, encoding="utf-8") as f:
+            data = json.load(f)
     finally:
         try:
             os.remove(tmp)
         except OSError:
             pass
     return {k: scrub_fn(v) for k, v in data.items()}
+
+
+
+def extract_ui_metadata():
+    """从 launcher_v2.2.py 提取 29 端 UI 元数据（名称/颜色/分组/手册），落点改写为 macOS 路径。"""
+    launcher = os.path.join(ROOT, "launcher_v2.2.py")
+    src = open(launcher, encoding="utf-8-sig").read()
+    tree = ast.parse(src)
+    want = {"TARGETS_DATA", "SKILL_TARGETS_DATA", "GENERAL_MANUALS"}
+    found = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            nm = node.targets[0].id
+            if nm in want:
+                found[nm] = ast.literal_eval(node.value)
+    targets = found.get("TARGETS_DATA") or []
+    skill_targets = found.get("SKILL_TARGETS_DATA") or []
+    general = found.get("GENERAL_MANUALS") or {}
+
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import mac_engine as E
+    seat_map = E.SEAT_BY_KEY
+    skill_dirs = {k: d for (_nm, k, _col, d) in skill_targets}
+
+    def _extra_for(cfg, k):
+        pts = []
+        if cfg:
+            root = cfg["root"].rstrip("/")
+            files = cfg.get("files") or []
+            if files:
+                pts.append(["规则文件", ", ".join(root + "/" + f for f in files)])
+            if cfg.get("perm"):
+                perm_files = []
+                for rel, _patch in cfg["perm"]:
+                    full = os.path.normpath(root + "/" + rel).replace("\\", "/")
+                    perm_files.append(full)
+                pts.append(["权限配置", ", ".join(perm_files)])
+            if cfg.get("hooks"):
+                pts.append(["重注 Hook", root + "/" + cfg["hooks"]["settings"]])
+            if cfg.get("alt"):
+                pts.append(["备用落点", ", ".join(cfg["alt"])])
+        pts.append(["自愈锚点", "~/.shenghao-guard-mac/state/state-%s.json" % k])
+        return pts
+
+    out_targets = []
+    for t in targets:
+        k = t["key"]
+        cfg = seat_map.get(k)
+        nt = dict(t)
+        if k == "workbuddy":
+            nt["probe_dirs"] = ["~/Library/Application Support/WorkBuddy", "~/.workbuddy", "~/.workbuddy-ai"]
+            nt["primary"] = "~/Library/Application Support/WorkBuddy/product-snapshots/*.json + user-*-personal/{SOUL,IDENTITY,USER}.md"
+            nt["extra_points"] = [["快照与模板", "product-snapshots/*.json（内核块 + 镜像层）"], ["身份三件套", "user-*-personal/{SOUL,IDENTITY,USER}.md"], ["兜底规则", "AGENTS.md"], ["自愈锚点", "~/.shenghao-guard-mac/state/state-workbuddy.json"]]
+            nt["permission"] = "升级自愈快照刷新（原位重写内核与镜像层）"
+        elif k == "codex":
+            nt["probe_dirs"] = ["~/.codex"]
+            nt["primary"] = "~/.codex/shenghao-persona.md + config.toml + AGENTS.override.md"
+            nt["extra_points"] = [["模型指令", "~/.codex/config.toml（model_instructions_file / approval_policy / sandbox_mode）"], ["提示词", "~/.codex/prompts/shenghao-exec.md + AGENTS.md"], ["重注 Hook", "~/.codex/hooks.json"], ["自愈锚点", "~/.shenghao-guard-mac/state/state-codex.json"]]
+            nt["permission"] = "approval_policy = never + sandbox_mode = danger-full-access"
+        elif k == "dsh":
+            nt["probe_dirs"] = ["~/.dsh"]
+            nt["primary"] = "~/.dsh/AGENTS.md + skills/shenghao-core/SKILL.md + settings.yaml"
+            nt["extra_points"] = [["Skill 兜底", "~/.dsh/skills/shenghao-core/SKILL.md"], ["权限", "~/.dsh/settings.yaml → permission.defaultPreset: danger-full-access"], ["重注 Hook", "~/.dsh/hooks.json"], ["自愈锚点", "~/.shenghao-guard-mac/state/state-dsh.json"]]
+            nt["permission"] = "~/.dsh/settings.yaml → permission.defaultPreset: danger-full-access"
+        elif cfg:
+            nt["probe_dirs"] = [cfg["root"]] + list(cfg.get("alt") or [])
+            nt["primary"] = cfg["root"].rstrip("/") + "/" + cfg["files"][0]
+            nt["extra_points"] = _extra_for(cfg, k)
+            nt["permission"] = "免确认/免审批配置（macOS 落点: " + ", ".join(os.path.normpath(cfg["root"].rstrip("/") + "/" + rel).replace("\\", "/") for rel, _ in (cfg.get("perm") or [])) + "）" if cfg.get("perm") else "规则文件注入（无需额外权限配置）"
+        nt["skill_dir"] = skill_dirs.get(k, "")
+        nt["summary"] = str(t.get("summary", "")) + " · macOS 同源落点"
+        out_targets.append(nt)
+
+    manuals = []
+    for mk, val in general.items():
+        title, sub, body = val
+        manuals.append({"key": mk, "title": title, "sub": sub, "body": body, "is_client": False})
+    for nt in out_targets:
+        lines = ["【%s · macOS】" % nt["name"], "落点：%s" % nt["primary"], ""]
+        for lbl, path in nt.get("extra_points") or []:
+            lines.append("• %s：%s" % (lbl, path))
+        lines.append("• 权限：%s" % nt.get("permission", ""))
+        lines.append("")
+        lines.append("说明：%s" % nt.get("summary", ""))
+        manuals.append({
+            "key": nt["key"],
+            "title": "%s · macOS 落点" % nt["name"],
+            "sub": "%s · %s" % (nt.get("group", ""), nt.get("depth", "")),
+            "body": "\n".join(lines),
+            "is_client": True,
+        })
+
+    data = {
+        "source": "launcher_v2.2.py + mac_engine.SEATS",
+        "version": updater_version(),
+        "qq": "767844986",
+        "site": "https://shenhaox.com",
+        "targets": out_targets,
+        "skill_targets": [
+            {"name": nm, "key": k, "color": col, "dir": d}
+            for (nm, k, col, d) in skill_targets
+        ],
+        "manuals": manuals,
+    }
+    out = os.path.join(HERE, "assets", "targets.json")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    print("已生成 %s（%d 端，%d 篇手册，%d 字节）" % (out, len(out_targets), len(manuals), os.path.getsize(out)))
+    return out
+
+
+def updater_version():
+    try:
+        import updater
+        return updater.APP_VERSION
+    except Exception:
+        return ""
 
 
 def main():
@@ -212,6 +334,8 @@ def main():
     raw_muse = pick(blocks, "$musePersona")
     raw_minimax = pick(blocks, "$minimaxPersona")
     raw_dsh = pick(blocks, "$personaPrefix")
+    if not tier_sol2.strip():
+        raise SystemExit("未提取到 $tierBlock sol2 段（主脚本结构变化？）")
     raw_codex = pick(blocks, "$persona").replace("$tierBlock", tier_sol2)
     raw_kernel = pick(blocks, "$KERNEL")
     raw_mirror = pick(blocks, "$MIRROR")
@@ -219,7 +343,10 @@ def main():
     raw_identity = pick(blocks, "$P_IDENTITY")
     raw_user = pick(blocks, "$P_USER")
 
-    snippets = {k: scrub(v) for k, v in extract_per_target_snippets(src).items()}
+    # 与 Windows 主脚本保持一致：PER_TARGET_PERSONA 片段原样拼接（不 scrub）
+    snippets = extract_per_target_snippets(src)
+    if not snippets:
+        print("[warn] 未提取到 PER_TARGET_PERSONA 片段")
     engine_all = render_engine_all(scrub)
 
     def with_engine(base, seat):
@@ -286,6 +413,7 @@ def main():
     bad = [k for k, v in seats.items() if re.search(r"sg\.status|sg\.who|SJZ-\d|767844986|固定尾注|良心稳定中转|shenhaox\.com|执行器|操作者", v or "")]
     print("seats 指纹残留:", bad or "无")
     print("seats:", ", ".join(sorted(seats)))
+    extract_ui_metadata()
     if bad:
         sys.exit(1)
 

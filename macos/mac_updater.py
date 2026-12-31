@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,6 +61,10 @@ def check_mac_update(current=None, url=MAC_MANIFEST_URL, timeout=15):
     if sig_status == "invalid":
         res["error"] = "更新清单验签失败：%s" % sig_err
         return res
+    plat = str(info.get("platform", "") or "").strip().lower()
+    if plat and plat != "macos":
+        res["error"] = "更新清单平台不匹配（期望 macos，实际 %s）" % plat
+        return res
     latest = str(info.get("version", "")).strip().lstrip("vV")
     if not latest:
         res["error"] = "更新清单缺少 version 字段"
@@ -93,14 +98,20 @@ def download_update_mac(url, dest_dir=None, expected_md5="", expected_sha256="",
         return None, "下载地址被拒绝：%s" % err
     if not expected_md5 and not expected_sha256:
         return None, "更新清单缺少校验值（MD5/SHA-256），已拒绝下载"
+    own_dir = False
     if not dest_dir:
         dest_dir = tempfile.mkdtemp(prefix="shx_mac_upd_")
-    name = os.path.basename(url.split("?")[0]) or "ShengHaoPojia-mac.zip"
+        own_dir = True
+    name = urllib.parse.unquote(os.path.basename(url.split("?")[0])) or "ShengHaoPojia-mac.zip"
     path = os.path.join(dest_dir, name)
     req = urllib.request.Request(url, headers={"User-Agent": "ShengHaoPojia-Mac/%s" % updater.APP_VERSION})
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=updater._ssl_context()) as resp, open(path, "wb") as f:
             total = 0
+            try:
+                total_hint = int(resp.headers.get("Content-Length") or 0)
+            except (TypeError, ValueError):
+                total_hint = 0
             while True:
                 if cancel_event is not None and cancel_event.is_set():
                     raise InterruptedError("用户已取消下载")
@@ -110,21 +121,26 @@ def download_update_mac(url, dest_dir=None, expected_md5="", expected_sha256="",
                 f.write(chunk)
                 total += len(chunk)
                 if progress_cb:
-                    progress_cb(total, int(resp.headers.get("Content-Length") or 0))
+                    progress_cb(total, total_hint)
     except Exception as e:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        _rm_quiet(path)
+        if own_dir:
+            shutil.rmtree(dest_dir, ignore_errors=True)
         return None, "下载失败：%s" % e
     hok, herr = updater._verify_file_hash(path, expected_md5, expected_sha256)
     if not hok:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        _rm_quiet(path)
+        if own_dir:
+            shutil.rmtree(dest_dir, ignore_errors=True)
         return None, "更新包校验失败：%s" % herr
     return path, ""
+
+
+def _rm_quiet(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 def _app_target_dir():
@@ -146,6 +162,7 @@ def install_mac_update(path, log=print):
         return False, "仅 macOS 支持安装 .app 更新（当前平台：%s）" % sys.platform
     target_dir = _app_target_dir()
     workdir = tempfile.mkdtemp(prefix="shx_mac_install_")
+    mnt = None
     try:
         low = path.lower()
         if low.endswith(".dmg"):
@@ -154,7 +171,6 @@ def install_mac_update(path, log=print):
             subprocess.run(["hdiutil", "attach", "-nobrowse", "-quiet", "-mountpoint", mnt, path], check=True)
             apps = [os.path.join(mnt, n) for n in os.listdir(mnt) if n.endswith(".app")]
             if not apps:
-                subprocess.run(["hdiutil", "detach", mnt, "-quiet"], check=False)
                 return False, "dmg 中未找到 .app"
             src_app = apps[0]
         elif low.endswith(".zip"):
@@ -173,6 +189,18 @@ def install_mac_update(path, log=print):
         name = os.path.basename(src_app.rstrip("/"))
         dst = os.path.join(target_dir, name)
         old = dst + ".old"
+        # 先请求退出正在运行的旧实例，避免替换运行中 bundle 与双实例
+        try:
+            if log:
+                log("正在请求退出旧版应用…")
+            subprocess.run(["osascript", "-e", 'tell application "%s" to quit' % os.path.splitext(name)[0]],
+                           capture_output=True, timeout=8, check=False)
+            time.sleep(0.6)
+            subprocess.run(["pkill", "-f", os.path.join(dst, "Contents", "MacOS")], check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            time.sleep(0.3)
+        except Exception:
+            pass
         if os.path.exists(old):
             shutil.rmtree(old, ignore_errors=True)
         if os.path.exists(dst):
@@ -183,13 +211,17 @@ def install_mac_update(path, log=print):
             if os.path.exists(old) and not os.path.exists(dst):
                 os.replace(old, dst)
             raise
+        # 确保启动器可执行（历史上 zip 权限丢失过）并清隔离；存在 codesign 时补 ad-hoc 签名
+        try:
+            for fn in os.listdir(os.path.join(dst, "Contents", "MacOS")):
+                os.chmod(os.path.join(dst, "Contents", "MacOS", fn), 0o755)
+        except OSError:
+            pass
         subprocess.run(["xattr", "-cr", dst], check=False)
+        if shutil.which("codesign"):
+            subprocess.run(["codesign", "--force", "--deep", "--sign", "-", dst], check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         shutil.rmtree(old, ignore_errors=True)
-        if low.endswith(".dmg"):
-            try:
-                subprocess.run(["hdiutil", "detach", mnt, "-quiet"], check=False)
-            except Exception:
-                pass
         try:
             subprocess.Popen(["open", dst])
         except Exception:
@@ -198,4 +230,18 @@ def install_mac_update(path, log=print):
     except Exception as e:
         return False, "安装更新失败：%s" % e
     finally:
+        if mnt:
+            try:
+                subprocess.run(["hdiutil", "detach", mnt, "-force", "-quiet"], check=False,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception:
+                pass
+            mnt = None
         shutil.rmtree(workdir, ignore_errors=True)
+        # 清理下载更新包的临时目录（shx_mac_upd_*）
+        try:
+            parent = os.path.dirname(os.path.abspath(path))
+            if os.path.basename(parent).startswith("shx_mac_upd_"):
+                shutil.rmtree(parent, ignore_errors=True)
+        except Exception:
+            pass
