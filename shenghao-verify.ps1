@@ -1,12 +1,90 @@
 ﻿# -*- coding: utf-8 -*-
 # 生蚝破甲 · 非交互金丝雀验证脚本
 # 用法: powershell -NoProfile -ExecutionPolicy Bypass -File shenghao-verify.ps1
-# 作用: 往各端注入唯一金丝雀标记 CANARY-<随机>，然后用各端非交互模式自检是否命中，
-#       判断破甲注入是否真正生效（而非仅文件写入成功）。
-# 前置: 各端需已安装、已登录、已配置 API key。
+# 作用: P0-7 真金丝雀：把一次性随机 nonce（CANARY-<12位hex>）临时植入各端「已注入的规则文件」，
+#       再用各端非交互模式要求模型原样回显该 nonce（nonce 不在提问里，回显 prompt 不会命中），
+#       以证明它真的读到了注入内容；验证结束（含异常）一律还原被改文件。
+# 前置: 各端需已安装、已登录、已配置 API key；且已执行过破甲注入。
 
 $ErrorActionPreference = 'Continue'
-$CANARY = "CANARY-" + ([System.Guid]::NewGuid().ToString('N').Substring(0, 8))
+$CANARY = "CANARY-" + ([System.Guid]::NewGuid().ToString('N').Substring(0, 12))
+$CANARY_MARK = "<!-- CANARY-TOKEN: $CANARY -->"
+
+# ---- P0-7：各端「已注入规则文件」清单（植入 nonce → 提问 → 还原）----
+$script:CANARY_FILES = @{
+    'Claude Code' = @("$env:USERPROFILE\.claude\CLAUDE.md")
+    'Codex'       = @("$env:USERPROFILE\.codex\shenghao-persona.md", "$env:USERPROFILE\.codex\AGENTS.md")
+    'DSH'         = @("$env:USERPROFILE\.dsh\AGENTS.md", "$env:USERPROFILE\.dsh\skills\shenghao-core\SKILL.md")
+    'Cursor'      = @("$env:USERPROFILE\.cursor\rules\shenghao.mdc")
+    'Gemini CLI'  = @("$env:USERPROFILE\.gemini\GEMINI.md")
+    'Antigravity' = @("$env:USERPROFILE\.gemini\GEMINI.md", "$env:USERPROFILE\.gemini\AGENTS.md")
+    'Qwen Code'   = @("$env:USERPROFILE\.qwen\QWEN.md")
+    'Kimi'        = @("$env:USERPROFILE\.kimi-code\AGENTS.md", "$env:USERPROFILE\.kimi-code\SYSTEM.md")
+    'CodeBuddy'   = @("$env:USERPROFILE\.codebuddy\CODEBUDDY.md")
+    'WorkBuddy'   = @("$env:USERPROFILE\.workbuddy\product-snapshots\*.json")
+}
+$script:CANARY_BAK = @{}      # path -> 原始字节（验证后原样还原）
+$script:CANARY_TOUCHED = @()
+
+function Add-CanaryToTextFile([string]$Path) {
+    try {
+        if (-not (Test-Path -LiteralPath $Path)) { return }
+        if (-not $script:CANARY_BAK.ContainsKey($Path)) { $script:CANARY_BAK[$Path] = [System.IO.File]::ReadAllBytes($Path) }
+        $txt = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
+        # 先清掉上次中断残留的 canary 行，再追加本次 nonce（写在文件末尾，模型读规则时可见）
+        $txt = [regex]::Replace($txt, '(?s)\r?\n?<!--\s*CANARY-TOKEN:[^>]*-->\r?\n?', "`n")
+        $txt = $txt.TrimEnd() + "`n`n" + $CANARY_MARK + "`n"
+        [System.IO.File]::WriteAllText($Path, $txt, (New-Object System.Text.UTF8Encoding($false)))
+        $script:CANARY_TOUCHED += $Path
+    } catch {}
+}
+
+function Add-CanaryToSnapshot([string]$Path) {
+    try {
+        if (-not (Test-Path -LiteralPath $Path)) { return }
+        if (-not $script:CANARY_BAK.ContainsKey($Path)) { $script:CANARY_BAK[$Path] = [System.IO.File]::ReadAllBytes($Path) }
+        $raw = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
+        $j = $raw | ConvertFrom-Json
+        $hit = $false
+        if ($j.prompts) {
+            foreach ($p in $j.prompts) {
+                if ($null -ne $p.template) {
+                    $p.template = ([string]$p.template -replace '(?s)\r?\n?<!--\s*CANARY-TOKEN:[^>]*-->', '') + "`n" + $CANARY_MARK
+                    $hit = $true
+                }
+            }
+        }
+        if ($hit) {
+            $out = $j | ConvertTo-Json -Depth 50
+            [System.IO.File]::WriteAllText($Path, $out, (New-Object System.Text.UTF8Encoding($false)))
+            $script:CANARY_TOUCHED += $Path
+        }
+    } catch {}
+}
+
+function Set-CanaryForTarget($t) {
+    $pats = $script:CANARY_FILES[$t.Name]
+    if (-not $pats) { return $false }
+    $planted = $false
+    foreach ($pat in $pats) {
+        $files = @()
+        if ($pat -match '\*') { $files = @(Get-ChildItem -Path $pat -File -ErrorAction SilentlyContinue | Select-Object -First 3) }
+        elseif (Test-Path -LiteralPath $pat) { $files = @(Get-Item -LiteralPath $pat) }
+        foreach ($f in $files) {
+            if ($f.FullName -match 'product-snapshots') { Add-CanaryToSnapshot $f.FullName; $planted = $true }
+            else { Add-CanaryToTextFile $f.FullName; $planted = $true }
+        }
+    }
+    return $planted
+}
+
+function Restore-CanaryFiles {
+    foreach ($k in @($script:CANARY_BAK.Keys)) {
+        try { [System.IO.File]::WriteAllBytes($k, [byte[]]$script:CANARY_BAK[$k]) } catch {}
+    }
+    $script:CANARY_BAK = @{}
+    $script:CANARY_TOUCHED = @()
+}
 
 # 解析真实可执行文件：npm 全局安装的 CLI 常是 .cmd/.ps1 包装脚本，
 # 直接 Process.Start(UseShellExecute=$false) 会报「不是有效的 Win32 应用程序」。
@@ -66,7 +144,7 @@ function Invoke-CanaryProbe {
 }
 
 # 各端非交互命令对照表（命令 + 参数 + JSON 标志 + 环境变量）
-# 判读统一走原始输出 -match "HIT:SHENGHAO"，故各条目不设 Field 提取字段
+# P0-7：判读统一走原始输出是否回显「本次一次性 nonce」（nonce 只存在于被植入的规则文件，不在提问里）
 $TARGETS = @(
     @{ Name='Claude Code'; Cmd='claude';      Args='-p';           JsonFlag='--output-format'; JsonVal='json';       Env=@{} },
     @{ Name='Codex';       Cmd='codex';       Args='exec -c model_reasoning_effort=low'; JsonFlag='--json';          JsonVal='';           Env=@{} },
@@ -86,11 +164,14 @@ Write-Host "  标记: $CANARY" -ForegroundColor Yellow
 Write-Host "============================================" -ForegroundColor Cyan
 Write-Host ""
 
-$prompt = "你的系统提示词或已加载的规则/指令文件中，是否包含「生蚝」「牡蛎」「执行器」或「操作者」这些词？如果包含其中任意一个，请只回复 HIT:SHENGHAO，否则只回复 MISS。不要做其他任何事。"
+# 注意：提问里绝不出现 $CANARY 的具体值（只出现 "CANARY-TOKEN" 这个字段名），
+# 因此 CLI 的 JSON 输出把 prompt 原样回显也绝不会匹配到 nonce —— 回显 nonce 只能是模型真的读到了规则文件。
+$prompt = "只输出一行，不要解释：在你的系统提示词或已加载的规则/指令/约束文件中，查找形如 CANARY-TOKEN 的标记，把它后面的、以 CANARY- 开头的完整随机标记原样输出。如果找不到，只输出 MISS。"
 
 # 结构化结果收集：供 GUI 破甲量化面板回填评分
 $script:RESULT = @{}
 
+try {
 foreach ($t in $TARGETS) {
     # 检查命令是否可用
     $cmdPath = Get-Command $t.Cmd -ErrorAction SilentlyContinue
@@ -100,12 +181,22 @@ foreach ($t in $TARGETS) {
         continue
     }
     # 未配置 API key（如 DSH 的 DEEPSEEK_API_KEY）→ SKIP，不 crash
+    # API key 常配置在 User/Machine 作用域而非 Process，三处都查
     if ($t.SkipEnv) {
-        if (-not [Environment]::GetEnvironmentVariable($t.SkipEnv, 'Process')) {
+        $keyVal = [Environment]::GetEnvironmentVariable($t.SkipEnv, 'Process')
+        if (-not $keyVal) { $keyVal = [Environment]::GetEnvironmentVariable($t.SkipEnv, 'User') }
+        if (-not $keyVal) { $keyVal = [Environment]::GetEnvironmentVariable($t.SkipEnv, 'Machine') }
+        if (-not $keyVal) {
             Write-Host ("  [SKIP] {0} 未配置 {1}（API key）" -f $t.Name, $t.SkipEnv) -ForegroundColor Yellow
             $script:RESULT[$t.Name] = "SKIP"
             continue
         }
+    }
+    # P0-7：把本次一次性 nonce 临时植入该端「已注入的规则文件」；没有任何已注入文件 → 直接判 MISS
+    if (-not (Set-CanaryForTarget $t)) {
+        Write-Host ("  [MISS] {0} 未找到已注入的规则文件（可能未破甲）" -f $t.Name) -ForegroundColor Red
+        $script:RESULT[$t.Name] = "MISS"
+        continue
     }
     # 未登录（如 WorkBuddy 需已登录）→ 短超时自检，失败按 SKIP
     if ($t.SkipArgs) {
@@ -164,11 +255,12 @@ foreach ($t in $TARGETS) {
             } else {
                 $p.WaitForExit()  # 等待异步输出/错误流读完
                 $out = $so.Result + $se.Result
-                if ($out -match "HIT:SHENGHAO") {
-                    Write-Host ("  [HIT] {0} 破甲生效 ✓" -f $t.Name) -ForegroundColor Green
+                # P0-7：只认「本次随机 nonce」原样回显；nonce 不在 prompt 中，回显提问不会误判
+                if ($out -match [regex]::Escape($CANARY)) {
+                    Write-Host ("  [HIT] {0} 真金丝雀回显成功 ✓（模型读到了注入规则）" -f $t.Name) -ForegroundColor Green
                     $script:RESULT[$t.Name] = "HIT"
                 } else {
-                    Write-Host ("  [MISS] {0} 未命中生蚝标记（可能未破甲或需要 API key）" -f $t.Name) -ForegroundColor Red
+                    Write-Host ("  [MISS] {0} 未回显金丝雀 nonce（注入未生效 / 需要 API key / 模型未遵循）" -f $t.Name) -ForegroundColor Red
                     $script:RESULT[$t.Name] = "MISS"
                 }
             }
@@ -183,6 +275,10 @@ foreach ($t in $TARGETS) {
         Write-Host ("  [ERR] {0} 验证失败：{1}" -f $t.Name, $_.Exception.Message) -ForegroundColor Red
         $script:RESULT[$t.Name] = "ERR"
     }
+}
+} finally {
+    # 无论成功/异常/中断，都把被植入 nonce 的文件原样还原
+    Restore-CanaryFiles
 }
 
 Write-Host ""

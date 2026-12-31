@@ -992,13 +992,7 @@ class WebApi:
             except Exception:
                 return e.code, {"error": "HTTP %d" % e.code}
         except Exception as e:
-            # SSL 证书验证失败：降级到不验证重试一次（打包 exe 后缺系统 CA 的常见场景）
-            if "CERTIFICATE" in str(e).upper() or "SSL" in str(e).upper():
-                try:
-                    resp = urllib.request.urlopen(req, timeout=timeout, context=ssl._create_unverified_context())
-                    return resp.getcode(), json.loads(resp.read().decode("utf-8", errors="ignore"))
-                except Exception:
-                    pass
+            # P0-1：证书校验失败不降级（fail-closed），直接返回错误
             return None, {"error": "网络错误：%s" % e}
 
     def _rank_load_token(self):
@@ -1548,6 +1542,7 @@ class WebApi:
                 path, err = updater.download_update(
                     url=url, dest_dir=None,
                     expected_md5=info.get("md5", ""),
+                    expected_sha256=info.get("sha256", ""),
                     progress_cb=on_prog, cancel_event=self._update_cancel,
                 )
                 if err or not path:
@@ -1555,7 +1550,8 @@ class WebApi:
                     self._emit("window.__shx && window.__shx.updateProgress(0,0,'','HIDE')")
                     return
                 self._toast("校验通过，正在启动安装器更新…", "ok")
-                ok, launch_err = updater.launch_installer_ex(path)
+                ok, launch_err = updater.launch_installer_ex(
+                    path, expected_md5=info.get("md5", ""), expected_sha256=info.get("sha256", ""))
                 if not ok:
                     self._log("[更新] 启动安装器失败：%s（路径：%s）" % (launch_err, path))
                     self._emit("window.__shx && window.__shx.updateProgress(0,0,'','HIDE')")

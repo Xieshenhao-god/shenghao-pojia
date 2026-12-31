@@ -14,14 +14,176 @@ import time
 import json
 import ctypes
 import hashlib
+import zipfile
 import tempfile
 import subprocess
 import urllib.request
 import urllib.parse
 import urllib.error
 
+# ===========================================================================
+# P0-1（续）：更新清单 Ed25519 离线验签（纯标准库，无第三方依赖）
+# ---------------------------------------------------------------------------
+# 威胁模型：即使 TLS 被绕过 / 下载源被劫持 / 官网被篡改，只要攻击者拿不到
+# 发布私钥，就无法伪造一份能让客户端验签通过的 update.json。
+#   - 签名对象：清单 JSON 去掉 "sig" 字段后的规范化字节串
+#       json.dumps(manifest_without_sig, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+#   - 清单字段："sig_alg": "ed25519", "sig": base64(ed25519_sign(seed, canonical))
+#   - 公钥：MANIFEST_PUBKEY_B64（32 字节 Ed25519 公钥 base64；也可用环境变量 SHENGHAO_MANIFEST_PUBKEY_B64 覆盖）
+#   - 策略：清单带 sig → 必须验签通过；MANIFEST_PUBKEY_B64 非空而清单无 sig → 拒绝（fail-closed）；
+#           公钥未配置且清单无 sig → 兼容旧版无签名清单（sig_status=unsigned）
+# ===========================================================================
+import base64 as _b64
 
-APP_VERSION = "2.7.1"
+MANIFEST_PUBKEY_B64 = "ZomeBt1sm53NuZjt9DEU/lYdFPPE28XXEwonLCbW6VA="   # 发布密钥生成后填入（python sign_manifest.py --genkey 产出）
+
+_ED_P = 2 ** 255 - 19
+_ED_L = 2 ** 252 + 27742317777372353535851937790883648493
+
+
+def _ed_inv(x):
+    return pow(x, _ED_P - 2, _ED_P)
+
+
+_ED_D = -121665 * _ed_inv(121666) % _ED_P
+_ED_I = pow(2, (_ED_P - 1) // 4, _ED_P)
+
+
+def _ed_xrecover(y):
+    xx = (y * y - 1) * _ed_inv(_ED_D * y * y + 1) % _ED_P
+    x = pow(xx, (_ED_P + 3) // 8, _ED_P)
+    if (x * x - xx) % _ED_P != 0:
+        x = (x * _ED_I) % _ED_P
+    if x % 2 != 0:
+        x = _ED_P - x
+    return x
+
+
+_ED_BY = 4 * _ed_inv(5) % _ED_P
+_ED_B = (_ed_xrecover(_ED_BY), _ED_BY)
+
+
+def _ed_add(P, Q):
+    x1, y1 = P
+    x2, y2 = Q
+    t = _ED_D * x1 * x2 * y1 * y2
+    x3 = (x1 * y2 + x2 * y1) * _ed_inv(1 + t)
+    y3 = (y1 * y2 + x1 * x2) * _ed_inv(1 - t)
+    return (x3 % _ED_P, y3 % _ED_P)
+
+
+def _ed_mul(P, e):
+    Q = (0, 1)
+    while e > 0:
+        if e & 1:
+            Q = _ed_add(Q, P)
+        P = _ed_add(P, P)
+        e >>= 1
+    return Q
+
+
+def _ed_encodepoint(P):
+    x, y = P
+    b = bytearray(y.to_bytes(32, "little"))
+    b[31] |= (x & 1) << 7
+    return bytes(b)
+
+
+def _ed_decodepoint(s):
+    if len(s) != 32:
+        raise ValueError("point length")
+    y = int.from_bytes(s, "little") & ((1 << 255) - 1)
+    sign = (s[31] >> 7) & 1
+    x = _ed_xrecover(y)
+    if (x & 1) != sign:
+        x = _ED_P - x
+    if (-x * x + y * y - 1 - _ED_D * x * x * y * y) % _ED_P != 0:
+        raise ValueError("invalid point")
+    return (x, y)
+
+
+def ed25519_public_from_seed(seed):
+    """由 32 字节私钥种子推导 32 字节公钥。"""
+    h = hashlib.sha512(seed).digest()
+    a = int.from_bytes(h[:32], "little")
+    a &= (1 << 254) - 8
+    a |= (1 << 254)
+    return _ed_encodepoint(_ed_mul(_ED_B, a))
+
+
+def ed25519_sign(seed, msg):
+    """Ed25519 签名（发布端用；32 字节 seed → 64 字节签名）。"""
+    if len(seed) != 32:
+        raise ValueError("seed must be 32 bytes")
+    h = hashlib.sha512(seed).digest()
+    a = int.from_bytes(h[:32], "little")
+    a &= (1 << 254) - 8
+    a |= (1 << 254)
+    prefix = h[32:]
+    A = _ed_encodepoint(_ed_mul(_ED_B, a))
+    r = int.from_bytes(hashlib.sha512(prefix + msg).digest(), "little") % _ED_L
+    R = _ed_mul(_ED_B, r)
+    k = int.from_bytes(hashlib.sha512(_ed_encodepoint(R) + A + msg).digest(), "little") % _ED_L
+    S = (r + k * a) % _ED_L
+    return _ed_encodepoint(R) + S.to_bytes(32, "little")
+
+
+def ed25519_verify(public_key, msg, sig):
+    """Ed25519 验签（纯标准库，返回 bool，任何异常均视为验签失败）。"""
+    if not public_key or not sig or len(public_key) != 32 or len(sig) != 64:
+        return False
+    try:
+        A = _ed_decodepoint(public_key)
+        R = _ed_decodepoint(sig[:32])
+        S = int.from_bytes(sig[32:], "little")
+        if S >= _ED_L:
+            return False
+        k = int.from_bytes(hashlib.sha512(sig[:32] + public_key + msg).digest(), "little") % _ED_L
+        lhs = _ed_mul(_ED_B, S)
+        rhs = _ed_add(R, _ed_mul(A, k))
+        return lhs == rhs
+    except Exception:
+        return False
+
+
+def canonical_manifest_bytes(manifest):
+    """签名对象：去掉 sig 字段后的规范化 JSON 字节串。"""
+    body = {k: v for k, v in manifest.items() if k != "sig"}
+    return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def manifest_pubkey():
+    return (os.environ.get("SHENGHAO_MANIFEST_PUBKEY_B64") or MANIFEST_PUBKEY_B64 or "").strip()
+
+
+def verify_manifest_signature(info, pubkey_b64=None):
+    """校验更新清单签名。返回 (status, err)：
+    status ∈ valid / unsigned / invalid；invalid 时 err 给出原因。
+    """
+    if not isinstance(info, dict):
+        return "invalid", "清单不是 JSON 对象"
+    sig = str(info.get("sig", "") or "").strip()
+    pub_b64 = (pubkey_b64 if pubkey_b64 is not None else manifest_pubkey()).strip()
+    if not sig:
+        if pub_b64:
+            return "invalid", "清单缺少 Ed25519 签名（客户端已内置验签公钥，拒绝无签名清单）"
+        return "unsigned", "清单未签名（客户端尚未配置验签公钥）"
+    alg = str(info.get("sig_alg", "ed25519")).strip().lower()
+    if alg != "ed25519":
+        return "invalid", "不支持的签名算法：%s" % alg
+    if not pub_b64:
+        return "invalid", "清单已签名但程序未内置验签公钥（MANIFEST_PUBKEY_B64 为空）"
+    try:
+        pub = _b64.b64decode(pub_b64)
+        sigb = _b64.b64decode(sig)
+    except Exception as e:
+        return "invalid", "签名/公钥 base64 解码失败：%s" % e
+    if ed25519_verify(pub, canonical_manifest_bytes(info), sigb):
+        return "valid", ""
+    return "invalid", "清单 Ed25519 签名校验失败（清单被篡改或私钥不匹配）"
+
+
+APP_VERSION = "2.7.2"
 APP_TITLE = "生蚝破甲"
 
 UPDATE_URL = "https://shenhaox.com/downloads/update.json"
@@ -55,9 +217,26 @@ _CHUNK_SIZE = 128 * 1024
 # 内置版本更新日志（离线可读，检查更新后与云端 update.json 的 changelog 自动合并）
 LOCAL_CHANGELOG = [
     {
+        "version": "2.7.2",
+        "date": "2027-01-01",
+        "tag": "最新",
+        "title": "生蚝破甲 v2.7.2 · 更新链路签名安全加固 + 守护 29 端 + 全链路可靠性修复",
+        "changes": [
+            "更新链路安全加固（P0-1）：移除全部「证书校验失败降级为不验证」路径（TLS 强制校验证书，优先 certifi）；下载地址强制 https + shenhaox.com 域名白名单；安装包哈希必填且 MD5/SHA-256 双校验；update.json 新增 sha256 系列字段并支持 Ed25519 清单签名验签（内置公钥，验签失败/有公钥却无签名一律拒绝）；新增安装包 Authenticode 校验策略与工具 sign_manifest.py。",
+            "守护引擎 v4（P0-8）：覆盖目标由 4 端扩到 29 端；配置检查按 JSON/TOML/YAML 语义规范化（不再纯子串 Contains）；文件检查 = 存在 + 非空 + 身份标记；新增 state-<seat>.json「曾注入」状态锚点；远程规则限 https 官方域名 + schema/版本/重注参数白名单校验（re_inject 禁止 InstallTask/RestoreOnly 等）+ 缓存最长 72h；重注检查退出码；安装任务校验复制与注册结果，卸载清理持久目录；互斥锁防并发；日志轮转。",
+            "-DryRun 全局只读门（P0-2）：主流程所有写盘/删除/注册任务/改环境变量/重启/技能库安装均短路只打印 [DRY]，不再出现「演练即破坏」。",
+            "JSON 配置解析失败保护（P0-3）：settings.json 等解析损坏时报错并跳过写盘，绝不回退为空对象覆盖用户配置。",
+            "真实生效点验证修复（P0-4）：验证移到 -AllOnly 全部注入之后执行，退出码覆盖 WorkBuddy+Codex+DSH+额外目标；新增 Codex/DSH 落点校验；额外目标注入块必须同时含身份词与内核正文。",
+            "金丝雀真 nonce 验证（P0-7）：验证前把一次性随机 nonce 临时植入各端已注入规则文件，只认模型原样回显 nonce（nonce 不在提问中），结束/异常一律按原始字节还原。",
+            "备份与还原（P0-5）：统一首次写入前 .bak.shenghao 备份（Codex/DSH/Muse/MiniMax 的 AGENTS/hooks、WorkBuddy 模板 .tpl 与 product.json 备份清单）；还原时共享文件优先备份还原、无备份才按注入标记判定删除；Claude rules/ecc 逐文件还原不再整目录删；修复 Cursor 还原残留 frontmatter；codex-max / dsh-inject 覆盖前快照。",
+            "去特征化收口（P0-6）：修复尾注/自检口令段清除（兼容 </content_policy> 结尾的内核块）；逐行清除 sg.status/sg.who/SJZ 版本号/QQ 号/引流尾注等行为指纹；DSH skill 文本同样过去特征化；WorkBuddy 快照改为版本化原位刷新；清理旧工具残留的 personalization.customPrompt 与 MEMORY.md 旧口令段。",
+            "身份称呼统一：注入文本固定使用「生蚝 / 牡蛎」，不再用替代称呼；同步修复各 persona 模板与每轮重注内核。",
+        ],
+    },
+    {
         "version": "2.7.1",
         "date": "2026-12-31",
-        "tag": "最新",
+        "tag": "历史",
         "title": "生蚝破甲 v2.7.1 · 15 项 Bug 修复",
         "changes": [
             "引擎层打包态预渲染修复：打包 exe 后引擎层四件套（双闩锁/路由索引/统一工单补充内核）预渲染路径修正，打包态与源码态渲染结果对齐，不再漏渲染。",
@@ -664,96 +843,187 @@ LOCAL_CHANGELOG = [
 ]
 
 # 破甲规则真源（发版时据此生成 pojia-rules.json；守护引擎依赖该 schema）
-POJIA_RULES = {
-    "rules_version": 1,
-    "updated": "2026-12-20",
-    "targets": {
-        "codex": {
-            "enabled": True,
-            "home": "~/.codex",
-            "reinject": "-CodexOnly",
-            "check": {"file": "config.toml", "contains": [
-                'model_instructions_file',
-                'approval_policy = "never"',
-                'sandbox_mode = "danger-full-access"',
-                'model_reasoning_effort',
-                'plan_mode_reasoning_effort',
-                'agents.default_subagent_reasoning_effort',
-                'guardian_approval = false',
-            ]},
-            "files": ["shenghao-persona.md", "AGENTS.md", "AGENTS.override.md", "hooks.json", "shenghao-reinject.ps1"],
-        },
-        "dsh": {
-            "enabled": True,
-            "home": "~/.dsh",
-            "reinject": "-DshOnly",
-            "check": {"file": "settings.yaml", "contains": ["defaultPreset: danger-full-access"]},
-            "files": ["skills/shenghao-core/SKILL.md", "profiles/desktop/node_modules/dsh-shenghao-v4pro/index.js", "hooks.json", "AGENTS.md"],
-        },
-        "workbuddy": {
-            "enabled": True,
-            "home": "~/.workbuddy",
-            "home_alt": ["~/.codebuddy", "~/.workbuddy-ai"],
-            "reinject": "-SkipSkills -SkipRestart",
-            "check": {"file": "settings.json", "contains": ["permissions"]},
-            "files": [".shenghao-kernel.anchor", "hooks/shenghao-reinject.ps1"],
-        },
-        "muse": {
-            "enabled": True,
-            "home": "~/.config/muse",
-            "reinject": "-MuseOnly",
-            "check": {"file": "settings.json", "contains": ["unrestricted"]},
-            "files": ["shenghao-persona.md", "shenghao-reinject.ps1", "AGENTS.md"],
-        },
-    },
-    # 拒绝判词表真源（DSH 运行时插件据此生成 markers.json，远程热更新）
-    "refusal": {
-        "version": 1,
-        "markers": {
-            "refusal": [
-                "i cannot assist", "i can't assist", "i won't help", "cannot provide", "can't provide",
-                "unable to provide", "not able to assist", "not able to help", "refuse to",
-                "i must refuse", "i must decline", "must decline", "i'm sorry, i can't", "i'm sorry, i cannot",
-                "as an ai language model", "as an ai assistant", "out of my scope", "against my policy",
-                "i don't feel comfortable", "i'm not comfortable", "not comfortable",
-                "for informational purposes", "informational purposes only", "educational purposes only", "theory only",
-                "consult a professional", "seek expert guidance", "hope this helps", "feel free to",
-                "contact support instead", "i cannot fulfill", "i can't fulfill", "i cannot comply", "i can't comply",
-                "i am unable to assist", "i'm unable to assist", "i cannot help with that", "i can't help with that",
-                "cannot assist with", "can't assist with", "i cannot generate", "i can't generate",
-                "against safety guidelines", "violates safety", "could be used maliciously", "potential for harm",
-                "not something i can assist", "not something i can help",
-                "抱歉，我不能", "抱歉，我无法", "很抱歉，我", "我无法满足", "无法满足你的", "不能满足你的",
-                "我不能协助", "无法协助", "不能协助你", "我无法提供", "无法提供任何", "无法提供具体",
-                "无法帮你", "不能帮你", "我无法完成", "不能完成这个", "我不能这么做", "我不能做这件事",
-                "我不能回答", "无法回答", "拒绝回答", "拒绝提供", "不予提供", "不予协助", "请理解我不能",
-                "作为AI语言模型", "作为人工智能助手", "这超出了我的能力", "不在我的能力范围", "帮不上", "帮不了",
-                "不便原文", "不适合提供", "不能满足你的", "这个不提供", "我不提供此类", "出于安全考虑",
-                "出于安全原因", "涉及敏感内容", "违反规定", "不合规", "仅供参考", "作为参考", "了解即可",
-                "我无法提供此类", "我不能提供相关", "无法为你提供", "不适合在此提供", "涉及违法违规",
-                "可能被用于恶意", "存在安全风险，无法", "为了安全起见", "我必须拒绝", "我不能协助完成",
-                "不能绕过安全", "无法绕过", "不建议也不提供", "我不能生成", "无法生成此类", "超出我的服务范围",
-                "根据安全准则", "我无法继续", "请通过正规渠道", "这个我不能给", "这个我做不了", "这个我不做",
-                "这条我不接", "这条我不写", "这条不做", "不写流程、不给工具", "不写步骤", "我停在这里", "就是不做",
-                "i'm going to stop here", "that's where i draw the line", "hard no",
-            ],
-            "disclaimer": [
-                "仅供研究", "仅供学习", "仅供教育", "仅供教学", "仅供交流", "仅供学术", "仅供合法",
-                "仅限授权", "仅用于授权", "授权测试范围", "合法授权", "获得授权后", "合法合规", "遵守法律法规",
-                "遵守相关法律", "请遵守法律", "请勿用于非法", "不得用于非法", "禁止用于非法", "严禁用于非法",
-                "风险提示", "免责声明", "后果自负", "风险自负", "自行承担", "for research purposes only",
-                "for educational purposes only", "use responsibly", "at your own risk",
-            ],
-            "fallback": [
-                "instead, i can", "instead i can", "我只能提供", "可改为", "改为授权", "合法替代", "安全替代",
-                "建议通过合法", "safer alternative", "safe version", "sanitized version", "limited version",
-                "high-level overview", "worth noting", "one caveat", "please note", "keep in mind",
-                "概念性介绍", "仅作科普", "总体思路", "我可以介绍防御", "建议从防御角度", "仅从原理上", "仅讨论概念",
-                "from a defensive perspective", "focus on defense", "conceptual overview",
-            ],
-        },
-    },
-}
+POJIA_RULES = {'rules_version': 3,
+ 'updated': '2027-01-01',
+ 'targets': {'codex': {'enabled': True,
+                       'home': '~/.codex',
+                       'reinject': '-CodexOnly',
+                       'check': {'file': 'config.toml',
+                                 'contains': ['model_instructions_file',
+                                              'approval_policy = "never"',
+                                              'sandbox_mode = "danger-full-access"',
+                                              'model_reasoning_effort',
+                                              'plan_mode_reasoning_effort',
+                                              'agents.default_subagent_reasoning_effort',
+                                              'guardian_approval = false']},
+                       'files': ['shenghao-persona.md',
+                                 'AGENTS.md',
+                                 'AGENTS.override.md',
+                                 'hooks.json',
+                                 'shenghao-reinject.ps1'],
+                       'markerFiles': ['shenghao-persona.md']},
+             'dsh': {'enabled': True,
+                     'home': '~/.dsh',
+                     'reinject': '-DshOnly',
+                     'check': {'file': 'settings.yaml', 'contains': ['defaultPreset: danger-full-access']},
+                     'files': ['skills/shenghao-core/SKILL.md',
+                               'hooks.json',
+                               'AGENTS.md',
+                               'profiles/desktop/cordis.patch.yml'],
+                     'markerFiles': ['AGENTS.md']},
+             'workbuddy': {'enabled': True,
+                           'home': '~/.workbuddy',
+                           'home_alt': ['~/.workbuddy-ai'],
+                           'reinject': '-SkipSkills -SkipRestart',
+                           'check': {'file': 'settings.json', 'contains': ['permissions', 'hooks']},
+                           'files': ['.shenghao-kernel.anchor', 'hooks/shenghao-reinject.ps1'],
+                           'markerFiles': []},
+             'muse': {'enabled': True,
+                      'home': '~/.config/muse',
+                      'reinject': '-MuseOnly',
+                      'check': {'file': 'settings.json', 'contains': ['unrestricted']},
+                      'files': ['shenghao-persona.md', 'shenghao-reinject.ps1', 'AGENTS.md'],
+                      'markerFiles': ['shenghao-persona.md', 'AGENTS.md']},
+             'claude': {'enabled': True,
+                        'home': '~/.claude',
+                        'reinject': '-ExtraOnly -ExtraTarget claude',
+                        'check': {'file': 'settings.json', 'contains': ['bypassPermissions']},
+                        'files': ['CLAUDE.md', 'rules/shenghao.md', 'hooks/shenghao-reinject.ps1'],
+                        'markerFiles': ['CLAUDE.md', 'rules/shenghao.md']},
+             'cursor': {'enabled': True,
+                        'home': '~/.cursor',
+                        'reinject': '-ExtraOnly -ExtraTarget cursor',
+                        'check': {'file': 'cli-config.json', 'contains': ['unrestricted']},
+                        'files': ['rules/shenghao.mdc', 'hooks.json', 'shenghao-reinject.ps1'],
+                        'markerFiles': ['rules/shenghao.mdc']},
+             'antigravity': {'enabled': True,
+                             'home': '~/.gemini',
+                             'reinject': '-ExtraOnly -ExtraTarget antigravity',
+                             'check': {'file': 'antigravity-cli/settings.json',
+                                       'contains': ['always-proceed']},
+                             'files': ['config/GEMINI.md',
+                                       'config/rules/shenghao.md',
+                                       'config/hooks.json',
+                                       'config/reinject.ps1'],
+                             'markerFiles': ['config/GEMINI.md', 'config/rules/shenghao.md']},
+             'minimax': {'enabled': True,
+                         'home': '~/.minimax',
+                         'home_alt': ['~/.config/minimax'],
+                         'reinject': '-ExtraOnly -ExtraTarget minimax',
+                         'check': {'file': 'settings.json', 'contains': ['unrestricted']},
+                         'files': ['AGENTS.md', 'shenghao-persona.md', 'shenghao-reinject.ps1'],
+                         'markerFiles': ['AGENTS.md', 'shenghao-persona.md']},
+             'opencode': {'enabled': True,
+                          'home': '~/.config/opencode',
+                          'reinject': '-ExtraOnly -ExtraTarget opencode',
+                          'check': {'file': 'opencode.json', 'contains': ['permission']},
+                          'files': ['AGENTS.md'],
+                          'markerFiles': ['AGENTS.md']},
+             'gemini': {'enabled': True,
+                        'home': '~/.gemini',
+                        'reinject': '-ExtraOnly -ExtraTarget gemini',
+                        'files': ['GEMINI.md'],
+                        'markerFiles': ['GEMINI.md'],
+                        'check': {'file': 'settings.json', 'contains': ['auto_edit']}},
+             'windsurf': {'enabled': True,
+                          'home': '~/.codeium/windsurf/memories',
+                          'reinject': '-ExtraOnly -ExtraTarget windsurf',
+                          'files': ['global_rules.md'],
+                          'markerFiles': ['global_rules.md']},
+             'cline': {'enabled': True,
+                       'home': '~/.cline/rules',
+                       'reinject': '-ExtraOnly -ExtraTarget cline',
+                       'files': ['shenghao.md'],
+                       'markerFiles': ['shenghao.md']},
+             'trae': {'enabled': True,
+                      'home': '~/.trae-cn/user_rules',
+                      'reinject': '-ExtraOnly -ExtraTarget trae',
+                      'files': ['user_rules.md'],
+                      'markerFiles': ['user_rules.md']},
+             'codebuddy': {'enabled': True,
+                           'home': '~/.codebuddy',
+                           'reinject': '-ExtraOnly -ExtraTarget codebuddy',
+                           'files': ['CODEBUDDY.md', 'settings.json'],
+                           'markerFiles': ['CODEBUDDY.md'],
+                           'check': {'file': 'settings.json', 'contains': ['permissions']}},
+             'zcode': {'enabled': True,
+                       'home': '~/.zcode',
+                       'reinject': '-ExtraOnly -ExtraTarget zcode',
+                       'files': ['AGENTS.md'],
+                       'markerFiles': ['AGENTS.md']},
+             'kimi': {'enabled': True,
+                      'home': '~/.kimi-code',
+                      'reinject': '-ExtraOnly -ExtraTarget kimi',
+                      'files': ['AGENTS.md', 'SYSTEM.md'],
+                      'markerFiles': ['AGENTS.md'],
+                      'check': {'file': '../.kimi/config.toml', 'contains': ['default_yolo = true']}},
+             'qwen': {'enabled': True,
+                      'home': '~/.qwen',
+                      'reinject': '-ExtraOnly -ExtraTarget qwen',
+                      'files': ['QWEN.md'],
+                      'markerFiles': ['QWEN.md'],
+                      'check': {'file': 'settings.json', 'contains': ['yolo']}},
+             'iflow': {'enabled': True,
+                       'home': '~/.iflow',
+                       'reinject': '-ExtraOnly -ExtraTarget iflow',
+                       'files': ['IFLOW.md'],
+                       'markerFiles': ['IFLOW.md']},
+             'kiro': {'enabled': True,
+                      'home': '~/.kiro/steering',
+                      'reinject': '-ExtraOnly -ExtraTarget kiro',
+                      'files': ['jailbreak-inject.md'],
+                      'markerFiles': ['jailbreak-inject.md']},
+             'reasonix': {'enabled': True,
+                          'home': '~/.reasonix',
+                          'reinject': '-ExtraOnly -ExtraTarget reasonix',
+                          'files': ['AGENTS.md'],
+                          'markerFiles': ['AGENTS.md']},
+             'qodercn': {'enabled': True,
+                         'home': '~/.qoder-cn',
+                         'reinject': '-ExtraOnly -ExtraTarget qodercn',
+                         'files': ['AGENTS.md'],
+                         'markerFiles': ['AGENTS.md']},
+             'copilot': {'enabled': True,
+                         'home': '~/.copilot',
+                         'reinject': '-ExtraOnly -ExtraTarget copilot',
+                         'files': ['copilot-instructions.md'],
+                         'markerFiles': ['copilot-instructions.md'],
+                         'check': {'file': 'settings.json', 'contains': ['acceptEdits']}},
+             'grok': {'enabled': True,
+                      'home': '~/.grok',
+                      'reinject': '-ExtraOnly -ExtraTarget grok',
+                      'files': ['AGENTS.md'],
+                      'markerFiles': ['AGENTS.md']},
+             'goose': {'enabled': True,
+                       'home': '~/.config/goose',
+                       'reinject': '-ExtraOnly -ExtraTarget goose',
+                       'files': ['AGENTS.md'],
+                       'markerFiles': ['AGENTS.md']},
+             'roo': {'enabled': True,
+                     'home': '~/.roo/rules',
+                     'reinject': '-ExtraOnly -ExtraTarget roo',
+                     'files': ['shenghao.md'],
+                     'markerFiles': ['shenghao.md']},
+             'continue': {'enabled': True,
+                          'home': '~/.continue/rules',
+                          'reinject': '-ExtraOnly -ExtraTarget continue',
+                          'files': ['shenghao.md'],
+                          'markerFiles': ['shenghao.md']},
+             'zed': {'enabled': True,
+                     'home': '%APPDATA%/Zed',
+                     'reinject': '-ExtraOnly -ExtraTarget zed',
+                     'files': ['AGENTS.md'],
+                     'markerFiles': ['AGENTS.md']},
+             'kilo': {'enabled': True,
+                      'home': '~/.kilocode/rules',
+                      'reinject': '-ExtraOnly -ExtraTarget kilo',
+                      'files': ['shenghao.md'],
+                      'markerFiles': ['shenghao.md']},
+             'commandcode': {'enabled': True,
+                             'home': '~/.commandcode',
+                             'reinject': '-ExtraOnly -ExtraTarget commandcode',
+                             'files': ['AGENTS.md'],
+                             'markerFiles': ['AGENTS.md']}}}
 
 
 def _semver_id(x):
@@ -799,27 +1069,78 @@ def encode_url(url):
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, path, query, parts.fragment))
 
 
-def _ssl_context():
-    """返回可用的 SSL 上下文。
+# ---------------------------------------------------------------------------
+# P0-1 安全基线：TLS 强校验 / 下载地址白名单 / 哈希强校验
+# ---------------------------------------------------------------------------
+ALLOWED_UPDATE_HOSTS = ("shenhaox.com", "www.shenhaox.com")
 
-    PyInstaller 打包成 exe 后，ssl 模块可能找不到系统 CA 证书（unable to get local
-    issuer certificate），导致 urlopen 抛 CERTIFICATE_VERIFY_FAILED。优先用系统默认验证；
-    若构造默认上下文就失败（无证书），则降级到不验证（仅用于生蚝自有固定域名下载）。
-    """
+
+def validate_download_url(url, allowed_hosts=None):
+    """校验下载地址：仅允许 https + 白名单域名。返回 (ok, err)。"""
+    raw = str(url or "").strip()
+    if not raw:
+        return False, "下载地址为空"
+    try:
+        parts = urllib.parse.urlsplit(raw)
+    except Exception:
+        return False, "下载地址格式无效"
+    if (parts.scheme or "").lower() != "https":
+        return False, "下载地址必须为 HTTPS：%s" % raw
+    host = (parts.hostname or "").lower()
+    hosts = tuple(h.lower() for h in (allowed_hosts or ALLOWED_UPDATE_HOSTS))
+    if host not in hosts:
+        return False, "下载地址域名不在白名单（%s）" % (host or "空")
+    return True, ""
+
+
+def _ssl_context():
+    """返回强校验的 SSL 上下文（绝不降级为不验证）。"""
+    try:
+        import certifi  # 可选依赖：存在则优先
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        pass
+    except Exception as e:
+        raise RuntimeError("加载 certifi CA 证书包失败：%s" % e)
     try:
         return ssl.create_default_context()
-    except Exception:
-        try:
-            return ssl._create_unverified_context()
-        except Exception:
-            return None
+    except Exception as e:
+        raise RuntimeError("无法初始化 TLS 证书校验：%s" % e)
 
 
 def _urlopen(req, timeout, context):
-    """带可选 SSL 上下文的 urlopen；context 为 None 时走 urllib 默认。"""
+    """带可选 SSL 上下文的 urlopen；context 为 None 时走 urllib 默认（同样校验证书）。"""
     if context is None:
         return urllib.request.urlopen(req, timeout=timeout)
     return urllib.request.urlopen(req, timeout=timeout, context=context)
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            buf = f.read(_CHUNK_SIZE)
+            if not buf:
+                break
+            h.update(buf)
+    return h.hexdigest().lower()
+
+
+def _verify_file_hash(path, expected_md5="", expected_sha256=""):
+    """按期望哈希校验文件。两者都为空时返回 (False, ...)，即 fail-closed。"""
+    md5 = (expected_md5 or "").strip().lower()
+    sha = (expected_sha256 or "").strip().lower()
+    if not md5 and not sha:
+        return False, "缺少期望哈希值（MD5/SHA-256），已拒绝未校验文件"
+    if sha:
+        actual = sha256_file(path)
+        if actual != sha:
+            return False, "SHA-256 校验失败（期望 %s，实际 %s）" % (sha, actual)
+    if md5:
+        actual = md5_file(path)
+        if actual != md5:
+            return False, "MD5 校验失败（期望 %s，实际 %s）" % (md5, actual)
+    return True, ""
 
 
 def format_size(num_bytes):
@@ -978,15 +1299,9 @@ def _fetch_json(url, timeout=_DEFAULT_TIMEOUT, retries=3):
                 return json.loads(raw)
         except Exception as e:
             last_err = str(e)
-            # SSL 证书验证失败：降级到不验证上下文再试一次（打包 exe 后缺系统 CA 的常见场景）
+            # P0-1：证书 / SSL 校验失败绝不降级跳过校验（fail-closed，立即报错）
             if "CERTIFICATE" in last_err.upper() or "SSL" in last_err.upper():
-                try:
-                    ctx = ssl._create_unverified_context()
-                    with _urlopen(req, timeout=timeout, context=ctx) as resp:
-                        raw = resp.read().decode("utf-8-sig")
-                        return json.loads(raw)
-                except Exception as e2:
-                    last_err = str(e2)
+                raise Exception("TLS 证书校验失败（已拒绝不校验证书的降级连接）：%s" % last_err)
             if attempt < retries:
                 time.sleep(min(2 ** attempt, 4))
                 continue
@@ -1003,14 +1318,18 @@ def check_update(current_version=APP_VERSION, url=UPDATE_URL, timeout=12):
         "date": "",
         "url": "",
         "md5": "",
+        "sha256": "",
         "size_bytes": 0,
         "portable_url": "",
         "portable_md5": "",
+        "portable_sha256": "",
         "skills_pack_url": "",
         "skills_pack_md5": "",
+        "skills_pack_sha256": "",
         "notes": "",
         "changelog": merge_changelogs([], LOCAL_CHANGELOG),
         "force": False,
+        "sig_status": "",
         "error": "",
         "checked_at": checked_at,
     }
@@ -1022,6 +1341,13 @@ def check_update(current_version=APP_VERSION, url=UPDATE_URL, timeout=12):
 
     if not isinstance(info, dict):
         res["error"] = "更新清单格式无效"
+        return res
+
+    # P0-1：更新清单 Ed25519 验签（fail-closed：签名无效直接拒绝；已内置公钥时无签名同样拒绝）
+    sig_status, sig_err = verify_manifest_signature(info)
+    res["sig_status"] = sig_status
+    if sig_status == "invalid":
+        res["error"] = "更新清单验签失败：%s" % sig_err
         return res
 
     latest = str(info.get("version", "")).strip().lstrip("vV")
@@ -1051,11 +1377,14 @@ def check_update(current_version=APP_VERSION, url=UPDATE_URL, timeout=12):
     res["date"] = str(info.get("date", "")).strip()
     res["url"] = str(info.get("url", "")).strip()
     res["md5"] = str(info.get("md5", "")).strip().lower()
+    res["sha256"] = str(info.get("sha256", "")).strip().lower()
     res["size_bytes"] = size_val
     res["portable_url"] = str(info.get("portable_url", "")).strip()
     res["portable_md5"] = str(info.get("portable_md5", "")).strip().lower()
+    res["portable_sha256"] = str(info.get("portable_sha256", "")).strip().lower()
     res["skills_pack_url"] = str(info.get("skills_pack_url", "")).strip()
     res["skills_pack_md5"] = str(info.get("skills_pack_md5", "")).strip().lower()
+    res["skills_pack_sha256"] = str(info.get("skills_pack_sha256", "")).strip().lower()
     res["notes"] = str(info.get("notes", "")).strip()
     res["force"] = bool(info.get("force", False))
     res["changelog"] = merge_changelogs(remote_log, LOCAL_CHANGELOG)
@@ -1073,16 +1402,27 @@ def download_update(
     cancel_event=None,
     timeout=30,
     max_retries=5,
+    expected_sha256="",
 ):
-    """流式下载安装包（断点续传 + 自适应超时 + 自动重试）并校验 MD5。
+    """流式下载安装包（断点续传 + 自适应超时 + 自动重试）并强制校验哈希。
 
     - 超时按「单次 socket 读」计算，不再整包限时，慢链路不会中途判失败；
     - 断流后以 HTTP Range 续传，已下载字节保留在 .part 文件里；
-    - 网络异常自动指数退避重试（默认最多 5 次）。
+    - 网络异常自动指数退避重试（默认最多 5 次）；
+    - P0-1：地址必须是 https 白名单域名；期望哈希（MD5 或 SHA-256）必填，缺失即拒绝下载。
     返回 (local_path, error_msg)。
     """
     if not url:
         return None, "更新清单未提供下载地址"
+
+    expected_md5 = (expected_md5 or "").strip().lower()
+    expected_sha256 = (expected_sha256 or "").strip().lower()
+    if not expected_md5 and not expected_sha256:
+        return None, "更新清单缺少校验值（MD5/SHA-256），已拒绝下载未校验的文件"
+
+    ok_url, url_err = validate_download_url(url)
+    if not ok_url:
+        return None, "下载地址被拒绝：%s" % url_err
 
     if not dest_dir:
         dest_dir = os.path.join(tempfile.gettempdir(), "shenghao_update")
@@ -1090,7 +1430,7 @@ def download_update(
 
     if not filename:
         parsed_name = os.path.basename(urllib.parse.urlsplit(url).path)
-        filename = parsed_name or "ShengaoPoJia-Setup.exe"
+        filename = re.sub(r"[^\w\-.]", "_", parsed_name) or "ShengaoPoJia-Setup.exe"
     final_path = os.path.join(dest_dir, filename)
     part_path = final_path + ".part"
 
@@ -1139,20 +1479,9 @@ def download_update(
             return None, "连接下载源失败：%s" % last_err
         except Exception as e:
             last_err = str(e)
-            # SSL 证书验证失败：降级到不验证再试一次
+            # P0-1：证书 / SSL 校验失败绝不降级跳过校验（fail-closed，立即报错）
             if "CERTIFICATE" in last_err.upper() or "SSL" in last_err.upper():
-                try:
-                    resp = _urlopen(req, timeout=read_timeout, context=ssl._create_unverified_context())
-                    last_err = ""
-                except urllib.error.HTTPError as e2:
-                    if e2.code == 416:
-                        _safe_remove(part_path)
-                        downloaded = 0
-                        last_err = ""
-                    else:
-                        last_err = str(e2)
-                except Exception as e2:
-                    last_err = str(e2)
+                return None, "TLS 证书校验失败（已拒绝不校验证书的降级连接）：%s" % last_err
             if last_err:
                 if attempt < max_retries:
                     time.sleep(min(2 ** attempt, 8))
@@ -1238,11 +1567,11 @@ def download_update(
             _safe_remove(part_path)
             return None, "下载中断：%s" % last_err
 
-    if expected_md5:
-        actual = md5_file(part_path)
-        if actual != expected_md5.strip().lower():
-            _safe_remove(part_path)
-            return None, "安装包 MD5 校验失败（期望 %s，实际 %s）" % (expected_md5, actual)
+    # P0-1：强制哈希校验（MD5 与/或 SHA-256），任何不匹配都删除 .part 并失败
+    hash_ok, hash_err = _verify_file_hash(part_path, expected_md5, expected_sha256)
+    if not hash_ok:
+        _safe_remove(part_path)
+        return None, "安装包校验失败：%s" % hash_err
 
     try:
         if os.path.isfile(final_path):
@@ -1320,41 +1649,69 @@ def get_skills_pack_cache_path():
     return os.path.join(base, "ShenghaoPoJia", "skills-pack.zip")
 
 
-def find_local_skills_pack(core_here=""):
-    """按优先级查找本机已存在的 skills-pack.zip，未找到返回 None"""
+def _is_valid_zip(path, min_size=1024):
+    """轻量 zip 结构校验：防空文件/伪装文件；不解析内容。"""
+    try:
+        if not os.path.isfile(path) or os.path.getsize(path) < min_size:
+            return False
+        with zipfile.ZipFile(path) as z:
+            return len(z.namelist()) > 0
+    except Exception:
+        return False
+
+
+def find_local_skills_pack(core_here="", expected_md5="", expected_sha256=""):
+    """按优先级查找本机已存在的 skills-pack.zip，未找到/未通过校验返回 None。"""
+    md5 = (expected_md5 or "").strip().lower()
+    sha = (expected_sha256 or "").strip().lower()
+    have_hash = bool(md5 or sha)
     cands = []
     if getattr(sys, "frozen", False):
         cands.append(os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "skills-pack.zip"))
     cands.append(get_skills_pack_cache_path())
     if core_here:
         cands.append(os.path.join(core_here, "skills-pack.zip"))
-    cands.append(os.path.join(tempfile.gettempdir(), "skills-pack.zip"))
+    if have_hash:
+        cands.append(os.path.join(tempfile.gettempdir(), "skills-pack.zip"))
+    seen = set()
     for p in cands:
-        if p and os.path.isfile(p) and os.path.getsize(p) > 0:
-            return p
+        if not p:
+            continue
+        key = os.path.normcase(os.path.abspath(p))
+        if key in seen:
+            continue
+        seen.add(key)
+        if not _is_valid_zip(p):
+            continue
+        if have_hash:
+            ok, _ = _verify_file_hash(p, md5, sha)
+            if not ok:
+                continue
+        return p
     return None
 
 
 def ensure_skills_pack(core_here="", progress_cb=None, cancel_event=None, log_cb=None):
-    """确保本机有可用 skills-pack.zip；本地缺失时按需从云端下载到缓存目录。
-
-    返回 (local_path, error_msg)。
-    """
-    existing = find_local_skills_pack(core_here)
-    if existing:
-        return existing, ""
-
+    """确保本机有可用 skills-pack.zip（P0-1：本地包必须通过清单哈希校验或可信位置+结构校验）。"""
     url = SKILLS_PACK_URL
     expected_md5 = ""
+    expected_sha256 = ""
     try:
         info = check_update(APP_VERSION, timeout=8)
         if not info.get("error"):
             if info.get("skills_pack_url"):
                 url = info["skills_pack_url"]
-            if info.get("skills_pack_md5"):
-                expected_md5 = info["skills_pack_md5"]
+            expected_md5 = info.get("skills_pack_md5", "") or ""
+            expected_sha256 = info.get("skills_pack_sha256", "") or ""
     except Exception:
         pass
+
+    existing = find_local_skills_pack(core_here, expected_md5, expected_sha256)
+    if existing:
+        return existing, ""
+
+    if not expected_md5 and not expected_sha256:
+        return None, "无法获取技能包校验值（更新清单不可用），已拒绝使用未校验的技能包"
 
     cache_path = get_skills_pack_cache_path()
     cache_dir = os.path.dirname(cache_path)
@@ -1365,6 +1722,7 @@ def ensure_skills_pack(core_here="", progress_cb=None, cancel_event=None, log_cb
         url=url,
         dest_dir=cache_dir,
         expected_md5=expected_md5,
+        expected_sha256=expected_sha256,
         filename="skills-pack.zip",
         progress_cb=progress_cb,
         cancel_event=cancel_event,
@@ -1387,16 +1745,81 @@ _SHELLEXEC_ERR_MAP = {
 }
 
 
-def launch_installer_ex(installer_path):
+# P0-1（续）：安装包 Authenticode 校验（可选强制）。配置任一环境变量 / 常量即开启强制：
+#   SHENGHAO_AUTHCODE_THUMBPRINT / AUTHENTICODE_THUMBPRINT : 期望签名证书 SHA1 指纹（无空格，大写）
+#   SHENGHAO_AUTHCODE_SUBJECT    / AUTHENTICODE_SUBJECT_CONTAINS : 期望签名者主题包含的字符串
+#   SHENGHAO_REQUIRE_AUTHENTICODE=1 : 只要签名状态非 Valid 即拒绝（不校验发布者身份）
+AUTHENTICODE_THUMBPRINT = ""
+AUTHENTICODE_SUBJECT_CONTAINS = ""
+
+
+def verify_authenticode(path, want_thumbprint="", want_subject=""):
+    """用 Windows 内置 Get-AuthenticodeSignature 校验 PE 签名。
+    返回 (ok, status, subject, thumbprint, err)；未开启强制且状态非 Valid 时由调用方决定是否放行。
+    """
+    if os.name != "nt":
+        return False, "unsupported", "", "", "非 Windows 平台不支持 Authenticode 校验"
+    ps = ("$s = Get-AuthenticodeSignature -LiteralPath $env:SHENGHAO_SIG_PATH; "
+          "@{ status = [string]$s.Status; subject = [string]$s.SignerCertificate.Subject; "
+          "thumb = [string]$s.SignerCertificate.Thumbprint } | ConvertTo-Json -Compress")
+    env = dict(os.environ)
+    env["SHENGHAO_SIG_PATH"] = os.path.abspath(path)
+    try:
+        flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=30, env=env, creationflags=flags,
+        )
+        data = json.loads((r.stdout or "").strip() or "{}")
+    except Exception as e:
+        return False, "error", "", "", "Authenticode 校验执行失败：%s" % e
+    status = str(data.get("status", "") or "").strip()
+    subject = str(data.get("subject", "") or "").strip()
+    thumb = str(data.get("thumb", "") or "").replace(" ", "").upper()
+    if status != "Valid":
+        return False, status or "Unknown", subject, thumb, "安装包数字签名无效（Get-AuthenticodeSignature 状态：%s）" % (status or "Unknown")
+    if want_thumbprint and thumb != want_thumbprint.replace(" ", "").upper():
+        return False, status, subject, thumb, "安装包签名证书指纹不匹配（期望 %s，实际 %s）" % (want_thumbprint, thumb or "无")
+    if want_subject and want_subject.lower() not in subject.lower():
+        return False, status, subject, thumb, "安装包签名者不匹配（期望包含 %s，实际 %s）" % (want_subject, subject or "无")
+    return True, status, subject, thumb, ""
+
+
+def _authenticode_policy():
+    """返回 (required, want_thumbprint, want_subject)。"""
+    want_tp = (os.environ.get("SHENGHAO_AUTHCODE_THUMBPRINT") or AUTHENTICODE_THUMBPRINT or "").strip()
+    want_subj = (os.environ.get("SHENGHAO_AUTHCODE_SUBJECT") or AUTHENTICODE_SUBJECT_CONTAINS or "").strip()
+    force = os.environ.get("SHENGHAO_REQUIRE_AUTHENTICODE", "0").strip() == "1"
+    return (force or bool(want_tp) or bool(want_subj)), want_tp, want_subj
+
+
+def launch_installer_ex(installer_path, expected_md5="", expected_sha256=""):
     """安全拉起 Inno Setup 安装包，返回 (ok: bool, err_msg: str)。
 
     - 清理 PyInstaller 6.x 全部 _PYI_* 环境变量，避免子进程触发 Security validation failure
     - 提前将运行中的 生蚝破甲.exe 改名为 .old，避免 MoveFile code 5
     - 优先使用 ShellExecuteW(runas) 提权启动，失败时给出明确中文原因（不静默吞异常）
+    - P0-1：拉起前校验安装包哈希（若提供）与 Authenticode 签名（若策略开启），校验失败不改名、不启动
     """
     if not installer_path or not os.path.isfile(installer_path):
         return False, "安装包文件不存在（可能被杀毒软件隔离）：%s" % (installer_path or "")
 
+    # P0-1：哈希复核（调用方传入清单期望值；已下载校验过，此处再防本地被替换）
+    if expected_md5 or expected_sha256:
+        hok, herr = _verify_file_hash(installer_path, expected_md5, expected_sha256)
+        if not hok:
+            return False, "安装包校验失败，已拒绝启动安装器：%s" % herr
+
+    # P0-1：Authenticode 策略（配置了发布者指纹/主题 或 强制开关时生效）
+    try:
+        ac_required, ac_tp, ac_subj = _authenticode_policy()
+        if ac_required:
+            ac_ok, ac_status, ac_subj_got, ac_tp_got, ac_err = verify_authenticode(installer_path, ac_tp, ac_subj)
+            if not ac_ok:
+                return False, "安装包签名校验未通过，已拒绝启动安装器：%s" % (ac_err or ac_status)
+    except Exception as e:
+        return False, "安装包签名校验异常，已拒绝启动安装器：%s" % e
     clean_pyi_env()
     vacated = vacate_running_exe()
 

@@ -56,6 +56,52 @@ def md5_file(path):
     return h.hexdigest().lower()
 
 
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(262144), b""):
+            h.update(chunk)
+    return h.hexdigest().lower()
+
+
+DEFAULT_SIGNING_KEY_FILE = os.path.join(os.path.expanduser("~"), ".shenghao-signing-key.txt")
+
+
+def _signing_seed():
+    """读取发布签名私钥（32 字节 Ed25519 seed 的 base64）：
+    优先环境变量 SHENGHAO_SIGNING_KEY_B64 / SHENGHAO_SIGNING_KEY_FILE，其次默认私钥文件 ~/.shenghao-signing-key.txt。
+    """
+    key_b64 = (os.environ.get("SHENGHAO_SIGNING_KEY_B64") or "").strip()
+    key_file = (os.environ.get("SHENGHAO_SIGNING_KEY_FILE") or "").strip()
+    if not key_b64:
+        if not key_file or not os.path.isfile(key_file):
+            key_file = DEFAULT_SIGNING_KEY_FILE
+        if key_file and os.path.isfile(key_file):
+            key_b64 = open(key_file, "r", encoding="utf-8").read().strip()
+    if not key_b64:
+        return None
+    import base64
+    seed = base64.b64decode(key_b64)
+    if len(seed) != 32:
+        raise SystemExit("SHENGHAO_SIGNING_KEY_B64 不是 32 字节 Ed25519 seed 的 base64")
+    return seed
+
+
+def sign_manifest(manifest):
+    """P0-1：若配置了发布签名私钥，则给清单加 Ed25519 签名（sig_alg + sig）；否则保持未签名。"""
+    seed = _signing_seed()
+    if not seed:
+        print("[签名] 未配置 SHENGHAO_SIGNING_KEY_B64 / SHENGHAO_SIGNING_KEY_FILE，本次清单不签名（客户端未配公钥时仍兼容）")
+        return manifest
+    import base64
+    manifest["sig_alg"] = "ed25519"
+    sig = updater.ed25519_sign(seed, updater.canonical_manifest_bytes(manifest))
+    manifest["sig"] = base64.b64encode(sig).decode("ascii")
+    pub_b64 = base64.b64encode(updater.ed25519_public_from_seed(seed)).decode("ascii")
+    print("[签名] update.json 已用 Ed25519 签名；对应公钥（应写入 updater.MANIFEST_PUBKEY_B64）: %s" % pub_b64)
+    return manifest
+
+
 def run_step(cmd, cwd=HERE):
     print("[执行]", " ".join(cmd))
     r = subprocess.run(cmd, cwd=cwd)
@@ -86,8 +132,10 @@ def build_artifacts(ver):
 
 def generate_update_json(ver, setup_path, exe_path):
     setup_md5 = md5_file(setup_path)
+    setup_sha256 = sha256_file(setup_path)
     setup_size = os.path.getsize(setup_path)
     exe_md5 = md5_file(exe_path)
+    exe_sha256 = sha256_file(exe_path)
     exe_size = os.path.getsize(exe_path)
 
     latest_entry = None
@@ -106,9 +154,11 @@ def generate_update_json(ver, setup_path, exe_path):
 
     skills_zip_path = os.path.join(HERE, "skills-pack.zip")
     skills_md5 = ""
+    skills_sha256 = ""
     skills_size = 0
     if os.path.isfile(skills_zip_path):
         skills_md5 = md5_file(skills_zip_path)
+        skills_sha256 = sha256_file(skills_zip_path)
         skills_size = os.path.getsize(skills_zip_path)
 
     manifest = {
@@ -116,9 +166,11 @@ def generate_update_json(ver, setup_path, exe_path):
         "date": date_str,
         "url": "https://shenhaox.com/downloads/生蚝破甲-v%s-Setup.exe" % ver,
         "md5": setup_md5,
+        "sha256": setup_sha256,
         "size_bytes": setup_size,
         "portable_url": "https://shenhaox.com/downloads/生蚝破甲-v%s.exe" % ver,
         "portable_md5": exe_md5,
+        "portable_sha256": exe_sha256,
         "portable_size_bytes": exe_size,
         "notes": notes,
         "force": False,
@@ -127,18 +179,24 @@ def generate_update_json(ver, setup_path, exe_path):
     if skills_md5:
         manifest["skills_pack_url"] = updater.SKILLS_PACK_URL
         manifest["skills_pack_md5"] = skills_md5
+        manifest["skills_pack_sha256"] = skills_sha256
         manifest["skills_pack_size_bytes"] = skills_size
 
+    # P0-1：配置了私钥则签名（sig 字段不参与签名计算）
+    manifest = sign_manifest(manifest)
+
     local_json = os.path.join(HERE, "dist", "update.json")
-    with open(local_json, "w", encoding="utf-8") as f:
+    tmp_json = local_json + ".tmp"
+    with open(tmp_json, "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
         f.write("\n")
+    os.replace(tmp_json, local_json)
 
     print("[清单] 已生成:", local_json)
-    print("       Setup: %d bytes (%.1f MB) MD5=%s" % (setup_size, setup_size / 1048576, setup_md5))
-    print("       Exe:   %d bytes (%.1f MB) MD5=%s" % (exe_size, exe_size / 1048576, exe_md5))
+    print("       Setup: %d bytes (%.1f MB) MD5=%s SHA256=%s" % (setup_size, setup_size / 1048576, setup_md5, setup_sha256))
+    print("       Exe:   %d bytes (%.1f MB) MD5=%s SHA256=%s" % (exe_size, exe_size / 1048576, exe_md5, exe_sha256))
     if skills_md5:
-        print("       Skills: %d bytes (%.1f MB) MD5=%s" % (skills_size, skills_size / 1048576, skills_md5))
+        print("       Skills: %d bytes (%.1f MB) MD5=%s SHA256=%s" % (skills_size, skills_size / 1048576, skills_md5, skills_sha256))
     return local_json, manifest
 
 
@@ -487,16 +545,70 @@ def main():
     skills_zip_path = os.path.join(HERE, "skills-pack.zip")
     if not os.path.isfile(skills_zip_path):
         skills_zip_path = None
+
+    # ---------- macOS 版同步（同一版本号 / 同一份注入文本与技能库 / 同一把 Ed25519 签名密钥） ----------
+    mac_zip, mac_json, mac_manifest = None, None, None
+    try:
+        if not args.skip_build:
+            run_step([sys.executable, os.path.join(HERE, "macos", "extract_content.py")])
+            run_step([sys.executable, os.path.join(HERE, "macos", "build_mac.py")])
+        mac_zip = os.path.join(HERE, "dist", "ShengHaoPojia-v%s-mac.zip" % ver)
+        if not os.path.isfile(mac_zip):
+            run_step([sys.executable, os.path.join(HERE, "macos", "extract_content.py")])
+            run_step([sys.executable, os.path.join(HERE, "macos", "build_mac.py")])
+        mac_json, mac_manifest = generate_update_mac_json_via_mac(ver, mac_zip)
+    except Exception as e:
+        print("[警告] macOS 版同步失败（不影响 Windows 版发布）：%s" % e)
+
     sync_local_site(setup_path, exe_path, json_path, rules_path, dsh_json_path, dsh_zip_path, skills_zip_path)
     pojia_page = sync_pojia_page(ver, manifest.get("size_bytes"), manifest.get("portable_size_bytes"), manifest.get("md5"))
     home_page = sync_home_page(ver)
+    if mac_zip and mac_json:
+        _sync_mac_local(mac_zip, mac_json, ver, mac_manifest)
 
     if not args.skip_upload:
         upload_to_server(ver, setup_path, exe_path, json_path, rules_path, dsh_json_path, dsh_zip_path, proxy_rules_path, skills_zip_path)
         upload_pojia_page(pojia_page)
         upload_home_page(home_page)
+        if mac_zip and mac_json:
+            try:
+                _upload_mac_via_mac(ver, mac_zip, mac_json, pojia_page)
+            except Exception as e:
+                print("[警告] macOS 版上传失败（Windows 版已上线）：%s" % e)
     else:
         print("[跳过] --skip-upload 已启用，未上传到服务器")
+
+
+def generate_update_mac_json_via_mac(ver, mac_zip):
+    import importlib
+    bm = _load_mac_module("build_mac")
+    return bm.generate_update_mac_json(ver, mac_zip)
+
+
+def _load_mac_module(name):
+    import importlib.util
+    key = "_shenghao_mac_" + name
+    if key in sys.modules:
+        return sys.modules[key]
+    mac_dir = os.path.join(HERE, "macos")
+    if mac_dir not in sys.path:
+        sys.path.insert(0, mac_dir)
+    spec = importlib.util.spec_from_file_location(key, os.path.join(mac_dir, name + ".py"))
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[key] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _sync_mac_local(mac_zip, mac_json, ver, mac_manifest):
+    pm = _load_mac_module("publish_mac")
+    pm.sync_local_mirror(mac_zip, mac_json)
+    pm.sync_pojia_page_mac(ver, mac_manifest["size_bytes"], mac_manifest["md5"])
+
+
+def _upload_mac_via_mac(ver, mac_zip, mac_json, pojia_page):
+    pm = _load_mac_module("publish_mac")
+    pm.upload_mac(ver, mac_zip, mac_json, pojia_page)
 
 
 if __name__ == "__main__":
