@@ -1,12 +1,18 @@
-# Shenghao-breaker · 生蚝破甲 v2.7.5
+# Shenghao-breaker · 生蚝破甲 v2.7.6
 
-![version](https://img.shields.io/badge/version-2.7.5-blue) ![python](https://img.shields.io/badge/python-3.8%2B-green) ![clients](https://img.shields.io/badge/clients-29-orange) ![skills](https://img.shields.io/badge/skills-2580-red) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
+![version](https://img.shields.io/badge/version-2.7.6-blue) ![python](https://img.shields.io/badge/python-3.8%2B-green) ![clients](https://img.shields.io/badge/clients-29-orange) ![skills](https://img.shields.io/badge/skills-2580-red) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
 
 支持 **29 个 AI 客户端**的一键破甲注入与技能库管理工具，图形化桌面控制台，双击即用，内置**启动自动检查更新、软件内一键更新与版本更新日志**。
 
 > 一个软件，二十九个目标，点一下全自动：破甲注入 + 2,580 安全攻防技能库 + 每轮重注 + 无确认执行 + 升级自愈 + 自动重启。
 
 **English** — Shenghao-breaker (生蚝破甲) is a one-click configuration-injection and skill-library manager for **29 local AI coding clients**, unlocking no-confirmation execution by writing controlled rules, permission settings, and hooks into each client's local config. Its core is a pure-Python engine layer built from four modules: a seat alias table (206 aliases → 29 seats), an activation/control word dual latch, template interpolation with spoken-language normalization routing, and an idempotent marker block with snapshot backup plus a deploy/verify/restore state machine. It also ships a 2,580-skill offensive/defensive security library, per-round re-injection, upgrade self-healing, and auto-restart, all driven from a double-click desktop console.
+
+## v2.7.6 更新要点
+
+- **DSH 插件包同步 v1.13.2**：内嵌 `dsh-shenghao-v4pro-pack.zip` 与 `dist/dsh-plugin.json` 更新（272,374 字节）；插件含专业安全工程 persona、工作台第 4 页「自定义轮盘」（20 个渗透/逆向工具 + 面板快捷 + 自定义提示词扇区）、健康探针按 DSH 真实服务 API 修复、远端判词歧义词过滤、stealth 仅杀流后按会话启用并跳过代码/技术术语。
+- **DSH 注入内容统一为专业安全工程 persona**：`dsh-inject-pojia.ps1`、`一键版-v2.1.ps1` 的 `Invoke-DshPojia`、`shenghao-codex-dsh.ps1` 的 DSH persona / AGENTS.md / `shenghao-core` skill 全部替换为新版（6207 字）；自检口令与固定尾注保留。
+- **DSH 注入提示更新**：插件工具数 76 → 79。
 
 ## v2.7.5 更新要点
 
@@ -103,7 +109,7 @@ v2.5.x 重设计为 **1160×760**（最小 `1000×680`）的浅色主从分栏�
 
 ### 顶栏（Topbar）
 
-- **左侧**：高清品牌 Logo、软件名、`v2.7.5` 版本徽章与副标题。
+- **左侧**：高清品牌 Logo、软件名、`v2.7.6` 版本徽章与副标题。
 - **右侧**：
   - **↻ 检查更新胶囊**：任意页面一键检查线上新版本；检测到新版时自动变为橙色 `★ 发现 vX.Y.Z` 徽章。
   - **本机探测胶囊**（`已检出 X/29 端`）：只读扫描本机用户目录，点击可立即重新扫描。

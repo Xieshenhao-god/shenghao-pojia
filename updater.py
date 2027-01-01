@@ -183,7 +183,7 @@ def verify_manifest_signature(info, pubkey_b64=None):
     return "invalid", "清单 Ed25519 签名校验失败（清单被篡改或私钥不匹配）"
 
 
-APP_VERSION = "2.7.5"
+APP_VERSION = "2.7.6"
 APP_TITLE = "生蚝破甲"
 
 UPDATE_URL = "https://shenhaox.com/downloads/update.json"
@@ -217,9 +217,20 @@ _CHUNK_SIZE = 128 * 1024
 # 内置版本更新日志（离线可读，检查更新后与云端 update.json 的 changelog 自动合并）
 LOCAL_CHANGELOG = [
     {
-        "version": "2.7.5",
+        "version": "2.7.6",
         "date": "2027-01-01",
         "tag": "最新",
+        "title": "生蚝破甲 v2.7.6 · DSH 工具同步：内嵌插件包 v1.13.2 / 注入 persona 专业安全工程版",
+        "changes": [
+            "DSH 插件包同步至 v1.13.2（272,374 字节）：含专业安全工程 persona、工作台第 4 页「自定义轮盘」（20 个渗透/逆向工具 + 面板快捷 + 自定义提示词扇区）、健康探针按 DSH 真实服务 API 修复、远端判词歧义词过滤、stealth 仅杀流后按会话启用并跳过代码/技术术语。",
+            "DSH 注入内容同步：dsh-inject-pojia.ps1 / 一键版-v2.1.ps1 的 Invoke-DshPojia / shenghao-codex-dsh.ps1 的 DSH persona、AGENTS.md 与 shenghao-core skill 统一为「专业安全工程 persona」（身份定位、工作方式、工单语境、M1–M8 任务分型、六域路由、三态证据标注、交付模板、密码恢复命令链、工具与技能路由、上下文一致性）；自检口令与固定尾注保留。",
+            "dist/dsh-plugin.json 同步为 1.13.2 元数据（size 272,374 / 新 MD5）；工具页 DSH 注入提示更新为 79 工具。",
+        ],
+    },
+    {
+        "version": "2.7.5",
+        "date": "2027-01-01",
+        "tag": "历史",
         "title": "生蚝破甲 v2.7.5 · macOS 深度优化：WorkBuddy 全层注入 / 自愈语义校验 / 边界加固",
         "changes": [
             "WorkBuddy 全链路补齐：云记忆 memory/*_memory.md（memoryBlock 高版本号）、versions 模板 .tpl 层（跳过 quick-prompt、不触碰已签名 app 包）、升级自愈锚 .shenghao-kernel.anchor 与每轮重注 hooks.json；全部带备份与还原，兼容 Windows 的 .sjz17bak/.bak-inject 备份。",
